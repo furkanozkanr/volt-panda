@@ -20,6 +20,11 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
 #jump{right:max(28px,env(safe-area-inset-right));bottom:max(28px,env(safe-area-inset-bottom));width:96px;height:96px;font-size:14px}
 #glide{right:max(140px,calc(env(safe-area-inset-right) + 112px));bottom:max(36px,env(safe-area-inset-bottom));width:80px;height:80px}
 #run{right:max(40px,env(safe-area-inset-right));bottom:max(138px,calc(env(safe-area-inset-bottom) + 110px));width:64px;height:64px}
+#zap{right:calc(max(0px,env(safe-area-inset-right)) + 130px);bottom:calc(max(0px,env(safe-area-inset-bottom)) + 132px);width:88px;height:88px;font-size:14px;background:rgba(150,60,230,.45);border-color:#e0aaff;box-shadow:0 0 22px rgba(200,120,255,.75)}
+#zap.cd{opacity:.45}
+#hit{position:fixed;top:18%;left:50%;transform:translateX(-50%);font-weight:800;letter-spacing:3px;color:#e9d5ff;text-shadow:0 0 12px #a855f7,0 0 26px #7c3aed;opacity:0;pointer-events:none;z-index:4;white-space:nowrap}
+#hit.show{animation:hit 1s ease-out}
+@keyframes hit{0%{opacity:1;transform:translate(-50%,0) scale(1.25)}100%{opacity:0;transform:translate(-50%,-22px) scale(1)}}
 #rot{display:none;position:fixed;top:8px;left:50%;transform:translateX(-50%);background:rgba(80,30,150,.8);padding:6px 12px;border-radius:14px;font-size:12px;z-index:5}
 @media (orientation:portrait){#rot{display:block}}
 #overlay{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:radial-gradient(circle at 50% 40%,rgba(60,20,110,.55),rgba(8,3,18,.9));z-index:10;text-align:center;padding:16px}
@@ -38,14 +43,16 @@ h1{margin:0;font-size:clamp(36px,9vw,72px);letter-spacing:6px;color:#e9d5ff;text
   <div class="btn" id="run">KOŞ</div>
   <div class="btn" id="glide">⚡<br>SÜZÜL</div>
   <div class="btn" id="jump">ZIPLA</div>
+  <div class="btn" id="zap">⚡<br>AĞ</div>
 </div>
+<div id="hit">⚡ HEDEF DONDURULDU</div>
 <div id="rot">Daha iyi deneyim için telefonu yatay çevir ↻</div>
 <div id="overlay">
   <h1>VOLT PANDA</h1>
   <p>VOLT CITY • YAĞMURLU GECE</p>
   <button id="play">OYNA</button>
   <p id="msg"></p>
-  <small>Sol joystick: hareket (sonuna kadar itersen koşar) • Sağ düğmeler: zıpla / süzül / koş • Ekranı sürükle: kamera<br>Masaüstü: WASD + Space (zıpla) + Shift (koş) + E (süzül) + fare sürükle</small>
+  <small>Sol joystick: hareket (sonuna kadar itersen koşar) • Sağ düğmeler: zıpla / süzül / koş / ⚡AĞ (elektrik ağı fırlat) • Ekranı sürükle: kamera<br>Masaüstü: WASD + Space (zıpla) + Shift (koş) + E (süzül) + F (elektrik ağı) + fare sürükle</small>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -288,7 +295,7 @@ function updateRain(dt, px, pz) {
 }
 
 /* ---------- Elektrik kıvılcımları ---------- */
-const SN = 120, spPos = new Float32Array(SN * 3), spCol = new Float32Array(SN * 3), spVel = new Float32Array(SN * 3), spLife = new Float32Array(SN);
+const SN = 260, spPos = new Float32Array(SN * 3), spCol = new Float32Array(SN * 3), spVel = new Float32Array(SN * 3), spLife = new Float32Array(SN);
 const spGeo = new THREE.BufferGeometry(); spGeo.setAttribute('position', new THREE.BufferAttribute(spPos, 3)); spGeo.setAttribute('color', new THREE.BufferAttribute(spCol, 3));
 const sparks = new THREE.Points(spGeo, new THREE.PointsMaterial({ size: .32, map: glow, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
 sparks.frustumCulled = false; scene.add(sparks);
@@ -394,7 +401,7 @@ const panda = createPandaModel();
 const player = new THREE.Group(); player.add(panda.root); scene.add(player);
 
 function rearc(line) {
-  const p = line.geometry.attributes.position.array, L = line.userData.len || .6;
+  const p = line.geometry.attributes.position.array, L = (line.userData.len || .6) * arcBoost;
   line.visible = R() > .15;
   const d = new THREE.Vector3(R() - .5, R() - .25, R() - .5).normalize().multiplyScalar(L * (.6 + R() * .5));
   for (let k = 0; k < 7; k++) { const t = k / 6, j = k && k < 6 ? L * .18 : 0; p[k * 3] = d.x * t + (R() - .5) * j; p[k * 3 + 1] = d.y * t + (R() - .5) * j; p[k * 3 + 2] = d.z * t + (R() - .5) * j; }
@@ -406,11 +413,12 @@ function animatePanda(dt, st) {
   a.phase += dt * (4 + st.speed * 1.1);
   const sw = Math.sin(a.phase) * Math.min(st.speed / 5, 1) * .9;
   let lx = 0, ax = 0, az = 0, tilt = 0, bob = 0;
-  if (st.grounded) { lx = sw; ax = -sw; az = .18; tilt = st.speed > 7 ? .18 : 0; bob = Math.abs(Math.sin(a.phase)) * .06 * Math.min(st.speed / 5, 1); }
+  if (st.atk >= 0) { const u = st.atk; lx = st.grounded ? sw * .5 : (st.vy > 0 ? -.8 : .3); if (u < .38) { ax = .9; az = .45; tilt = -.12; } else { ax = -1.55; az = .2; tilt = .4; } }
+  else if (st.grounded) { lx = sw; ax = -sw; az = .18; tilt = st.speed > 7 ? .18 : 0; bob = Math.abs(Math.sin(a.phase)) * .06 * Math.min(st.speed / 5, 1); }
   else if (st.gliding) { lx = .5; ax = 0; az = 1.4; tilt = .5; }
   else { lx = st.vy > 0 ? -.8 : .3; ax = -2.4; az = .3; tilt = .1; }
   set(a.legL, 'x', lx); set(a.legR, 'x', -lx * (st.grounded ? 1 : -1));
-  set(a.armL, 'x', ax); set(a.armR, 'x', st.grounded ? -ax : ax);
+  set(a.armL, 'x', ax); set(a.armR, 'x', (st.grounded && st.atk < 0) ? -ax : ax);
   set(a.armL, 'z', -az); set(a.armR, 'z', az);
   set(a.model, 'x', tilt);
   a.model.position.y = lerp(a.model.position.y, bob, k);
@@ -419,7 +427,7 @@ function animatePanda(dt, st) {
   const sq = st.squash; a.root.scale.set(1 + sq * .35, 1 - sq * .35, 1 + sq * .35);
   a.head.rotation.x = lerp(a.head.rotation.x, -tilt * .5, k);
   /* Enerji parlaması: süzülürken ve koşarken güçlenir */
-  const tt = performance.now() / 1000, boost = st.gliding ? .35 : st.speed > 8 ? .15 : 0;
+  const tt = performance.now() / 1000, boost = st.atk >= 0 ? .45 : st.gliding ? .35 : st.speed > 8 ? .15 : 0;
   a.pawGlowM.opacity = Math.min(1, .55 + boost + .25 * Math.sin(tt * 12));
   a.eyeGlowM.opacity = Math.min(1, .75 + boost + .2 * Math.sin(tt * 5));
 }
@@ -463,6 +471,7 @@ document.addEventListener('contextmenu', e => e.preventDefault());
 addEventListener('keydown', e => {
   const k = e.code; inp.keys[k] = true;
   if (k === 'Space') { if (!e.repeat) jumpBuf = .15; inp.jump = true; e.preventDefault(); }
+  if (k === 'KeyF' && !e.repeat) fireNet();
 });
 addEventListener('keyup', e => { inp.keys[e.code] = false; if (e.code === 'Space') inp.jump = false; });
 addEventListener('blur', () => { inp.keys = {}; inp.jump = false; });
@@ -499,6 +508,7 @@ function updatePlayer(dt) {
   P.vx = lerp(P.vx, tvx, k); P.vz = lerp(P.vz, tvz, k);
   P.speed = Math.hypot(P.vx, P.vz);
   if (P.speed > .5) P.face = angLerp(P.face, Math.atan2(P.vx, P.vz), damp(14, dt));
+  if (atk.active) P.face = angLerp(P.face, atk.aim, damp(25, dt));
   /* zıplama */
   P.coyote = P.grounded ? .1 : P.coyote - dt; jumpBuf -= dt;
   if (jumpBuf > 0 && P.coyote > 0) { P.vy = JUMP; P.grounded = false; P.coyote = 0; jumpBuf = 0; emit(pawWorld(panda.pawL), 8, 5); emit(pawWorld(panda.pawR), 8, 5); }
@@ -518,12 +528,167 @@ function updatePlayer(dt) {
   if (R() < .15) emit(pawWorld(R() < .5 ? panda.pawL : panda.pawR), 1, 1.5);
   /* görünüm */
   player.position.set(P.x, P.y, P.z); player.rotation.y = P.face;
-  animatePanda(dt, { speed: P.speed, grounded: P.grounded, gliding: P.gliding, vy: P.vy, squash: P.squash }); P.squash = P.squash;
+  animatePanda(dt, { speed: P.speed, grounded: P.grounded, gliding: P.gliding, vy: P.vy, squash: P.squash, atk: atk.active ? atk.t / atk.dur : -1 }); P.squash = P.squash;
   arcT -= dt; if (arcT <= 0) { arcT = .06; panda.arcs.forEach(rearc); }
   const fl = .7 + R() * .6; pLight.intensity = 1.8 * fl;
   pLight.position.set(P.x, P.y + 3.2, P.z); pLight2.position.set(P.x + 4, P.y + 4, P.z - 3);
   document.getElementById('efill').style.width = P.energy + '%';
 }
+
+/* ---------- MOR ELEKTRİK AĞI SALDIRISI ---------- */
+const atk = { active: false, t: 0, dur: .42, fireAt: .16, fired: false, cd: 0, aim: 0 };
+const NET_SPEED = 24, NET_LIFE = 1.3, FREEZE = 3.5;
+let arcBoost = 1, shake = 0, net = null;
+const angD = (a, b) => ((b - a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+const ringTex = (() => { const c = cv(128, 128), g = c.getContext('2d'); g.strokeStyle = '#fff'; g.lineWidth = 7; g.shadowColor = '#c77dff'; g.shadowBlur = 14; g.beginPath(); g.arc(64, 64, 50, 0, Math.PI * 2); g.stroke(); return new THREE.CanvasTexture(c); })();
+const addSpr = (map, color) => new THREE.SpriteMaterial({ map, color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0 });
+const flashSpr = new THREE.Sprite(addSpr(glow, 0xd9a6ff)), ringSpr = new THREE.Sprite(addSpr(ringTex, 0xe0b0ff));
+flashSpr.visible = false; ringSpr.visible = false; scene.add(flashSpr, ringSpr);
+const fxLight = new THREE.PointLight(0xb44cff, 0, 18, 1.5); scene.add(fxLight); // sahne başında oluşturulur (shader yeniden derlenmesin)
+const flash = { t: 0, pos: new THREE.Vector3() };
+
+/* 3 boyutlu elektrik ağı: öne doğru şişkin, halkalar + teller + düğüm parlamaları */
+const netG = new THREE.Group(), netSpin = new THREE.Group(); netG.add(netSpin); netG.visible = false; scene.add(netG);
+{
+  const N = 8, rings = [.3, .65, 1], vp = (i, k) => { const a = i / N * Math.PI * 2, r = rings[k]; return [Math.cos(a) * r, Math.sin(a) * r, -r * r * .6]; };
+  const seg = [], pts = [0, 0, 0], add = (a, b) => seg.push(a[0], a[1], a[2], b[0], b[1], b[2]);
+  for (let i = 0; i < N; i++) {
+    add([0, 0, 0], vp(i, 0));
+    for (let k = 0; k < 3; k++) {
+      const a = vp(i, k); add(a, vp((i + 1) % N, k)); pts.push(a[0], a[1], a[2]);
+      if (k < 2) { add(a, vp(i, k + 1)); add(a, vp((i + 1) % N, k + 1)); }
+    }
+  }
+  const g1 = new THREE.BufferGeometry(); g1.setAttribute('position', new THREE.Float32BufferAttribute(seg, 3));
+  const lm = c => new THREE.LineBasicMaterial({ color: c, transparent: true, opacity: .9, blending: THREE.AdditiveBlending, depthWrite: false });
+  const l1 = new THREE.LineSegments(g1, lm(0xf0d4ff)), l2 = new THREE.LineSegments(g1, lm(0x9b3dff)); l2.scale.setScalar(1.07); l2.rotation.z = .12;
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(1, .04, 6, 32), new THREE.MeshBasicMaterial({ color: 0xe0b0ff, transparent: true, opacity: .9, blending: THREE.AdditiveBlending, depthWrite: false })); rim.position.z = -.6;
+  const gp = new THREE.BufferGeometry(); gp.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  const knots = new THREE.Points(gp, new THREE.PointsMaterial({ size: .5, map: glow, color: 0xe9c6ff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+  const core = new THREE.Sprite(addSpr(glow, 0xb45cff)); core.material.opacity = .9; core.scale.set(2.6, 2.6, 1);
+  netSpin.add(l1, l2, rim, knots, core);
+  netSpin.traverse(o => { o.frustumCulled = false; });
+}
+function newArc(parent, len, color) {
+  const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(7 * 3), 3));
+  const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color, transparent: true, opacity: .95, blending: THREE.AdditiveBlending, depthWrite: false }));
+  line.frustumCulled = false; line.userData.len = len; line.visible = false; parent.add(line); return line;
+}
+
+/* Hedefler: devriye gezen / havada duran Volt Dron'ları */
+const targets = [];
+function makeTarget(cfg) {
+  const g = new THREE.Group();
+  const metal = new THREE.MeshStandardMaterial({ color: 0x23202e, roughness: .4, metalness: .7, emissive: 0x150f22 });
+  const body = new THREE.Mesh(new THREE.SphereGeometry(.55, 16, 12), metal); body.scale.set(1, .8, 1); body.castShadow = true;
+  const eyeM = new THREE.MeshBasicMaterial({ color: 0xff7a3c }), ringM = new THREE.MeshBasicMaterial({ color: 0xff7a3c });
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(.2, 12, 8), eyeM); eye.position.set(0, .05, .45);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(.8, .05, 6, 28), ringM); ring.rotation.x = Math.PI / 2;
+  const cage = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(1.15, 1)), new THREE.LineBasicMaterial({ color: 0xe0b0ff, transparent: true, opacity: .9, blending: THREE.AdditiveBlending, depthWrite: false })); cage.visible = false;
+  const haloM = new THREE.SpriteMaterial({ map: glow, color: 0xff7a3c, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: .7 });
+  const halo = new THREE.Sprite(haloM); halo.scale.set(2, 2, 1);
+  g.add(body, eye, ring, cage, halo);
+  const arcs = []; for (let i = 0; i < 4; i++) arcs.push(newArc(g, .8, i % 2 ? 0xb45cff : 0xf0d4ff));
+  const t = { g, pos: g.position, cfg, baseY: cfg.y, u: 0, dir: 1, ft: 0, arcT: 0, ph: R() * 6.28, eyeM, ringM, haloM, ring, cage, arcs, freeze() { this.ft = FREEZE; } };
+  if (cfg.axis) { t.u = cfg.lo + R() * (cfg.hi - cfg.lo); t.dir = R() < .5 ? 1 : -1; if (cfg.axis === 'x') g.position.set(t.u, cfg.y, cfg.c); else g.position.set(cfg.c, cfg.y, t.u); }
+  else g.position.set(cfg.x, cfg.y, cfg.z);
+  scene.add(g); targets.push(t);
+}
+[{ axis: 'x', c: 22, lo: -45, hi: 45, speed: 3.2, y: 2 }, { axis: 'x', c: -22, lo: -45, hi: 45, speed: 2.6, y: 1.8 }, { axis: 'z', c: -22, lo: -45, hi: 45, speed: 3, y: 2.2 },
+ { x: -6, y: 1.8, z: -4 }, { x: 3, y: 2.2, z: -9 }].forEach(makeTarget);
+
+function showHit() { const h = $('hit'); h.classList.remove('show'); void h.offsetWidth; h.classList.add('show'); }
+function impact(p, big) { flash.pos.copy(p); flash.t = .4; emit(p, big ? 46 : 16, big ? 10 : 6); if (big) shake = Math.max(shake, .35); }
+function endNet(big) { impact(net.pos, big); net = null; netG.visible = false; }
+
+function fireNet() {
+  if (!started || atk.active || atk.cd > 0) return;
+  atk.active = true; atk.t = 0; atk.fired = false; atk.cd = 1.2;
+  atk.aim = Math.atan2(-Math.sin(yaw), -Math.cos(yaw)); // kamera yönüne at
+}
+function spawnNet() {
+  const a = pawWorld(panda.pawL), b = pawWorld(panda.pawR), dir = new THREE.Vector3(Math.sin(atk.aim), 0, Math.cos(atk.aim));
+  const pos = a.add(b).multiplyScalar(.5).addScaledVector(dir, .7);
+  let best = null, bs = 1e9;
+  for (const t of targets) { // hafif nişan yardımı
+    const d = t.pos.clone().sub(pos), hd = Math.hypot(d.x, d.z); if (hd > 40 || hd < .5) continue;
+    const ang = Math.abs(angD(Math.atan2(d.x, d.z), atk.aim)); if (ang > .6) continue;
+    const s = ang + hd * .01 + (t.ft > 0 ? .3 : 0); if (s < bs) { bs = s; best = t; }
+  }
+  net = { pos, dir, life: 0, target: best };
+  if (best) net.dir.copy(best.pos).sub(pos).normalize();
+  netG.visible = true;
+}
+function updateNet(dt) {
+  if (!net) return;
+  net.life += dt;
+  if (net.target) net.dir.lerp(net.target.pos.clone().sub(net.pos).normalize(), damp(6, dt)).normalize();
+  net.pos.addScaledVector(net.dir, NET_SPEED * dt);
+  const s = lerp(.6, 1.9, Math.min(1, net.life / .5));
+  netG.scale.setScalar(s); netG.position.copy(net.pos);
+  netG.lookAt(net.pos.x + net.dir.x, net.pos.y + net.dir.y, net.pos.z + net.dir.z);
+  netSpin.rotation.z += dt * 6;
+  emit(net.pos, 2, 3);
+  let hit = false;
+  for (const t of targets) if (net.pos.distanceTo(t.pos) < s * .9 + .55) { t.freeze(); hit = true; }
+  if (hit) { showHit(); endNet(true); return; }
+  if (net.pos.y < .05 || net.life > NET_LIFE) { endNet(false); return; }
+  for (const c of cols) if (net.pos.x > c.x0 && net.pos.x < c.x1 && net.pos.z > c.z0 && net.pos.z < c.z1 && net.pos.y < c.h) { endNet(false); return; }
+}
+function updateAttack(dt) {
+  atk.cd = Math.max(0, atk.cd - dt);
+  $('zap').classList.toggle('cd', atk.cd > 0);
+  arcBoost = lerp(arcBoost, atk.active ? 1.8 : 1, damp(15, dt));
+  if (atk.active) {
+    atk.t += dt;
+    if (!atk.fired && atk.t >= atk.fireAt) { atk.fired = true; spawnNet(); emit(pawWorld(panda.pawL), 14, 7); emit(pawWorld(panda.pawR), 14, 7); shake = Math.max(shake, .08); }
+    if (atk.t < atk.dur && R() < .8) emit(pawWorld(R() < .5 ? panda.pawL : panda.pawR), 2, 4);
+    if (atk.t >= atk.dur) atk.active = false;
+  }
+  updateNet(dt);
+  let li = 0;
+  if (net) { fxLight.position.copy(net.pos); li = 3.5; }
+  if (flash.t > 0) {
+    flash.t = Math.max(0, flash.t - dt); const u = flash.t / .4;
+    flashSpr.visible = true; ringSpr.visible = true;
+    flashSpr.position.copy(flash.pos); ringSpr.position.copy(flash.pos);
+    flashSpr.scale.setScalar(2 + (1 - u) * 7); ringSpr.scale.setScalar(1 + (1 - u) * 10);
+    flashSpr.material.opacity = u; ringSpr.material.opacity = u;
+    if (!net) fxLight.position.copy(flash.pos);
+    li = Math.max(li, 9 * u);
+  } else { flashSpr.visible = false; ringSpr.visible = false; }
+  fxLight.intensity = li;
+}
+function updateTargets(dt) {
+  for (const t of targets) {
+    t.ph += dt;
+    const c = t.cfg, frozen = t.ft > 0;
+    if (frozen) {
+      t.ft -= dt;
+      t.g.rotation.z = Math.sin(t.ph * 40) * .06;
+      t.pos.y = lerp(t.pos.y, t.baseY - .35, damp(6, dt));
+      t.cage.rotation.y += dt * 2;
+      t.arcT -= dt; if (t.arcT <= 0) { t.arcT = .05; t.arcs.forEach(rearc); }
+      if (t.ft <= 0) impact(t.pos, false); // serbest kalırken küçük patlama
+    } else {
+      t.g.rotation.z = lerp(t.g.rotation.z, 0, damp(10, dt));
+      t.pos.y = lerp(t.pos.y, t.baseY + Math.sin(t.ph * 2) * .15, damp(6, dt));
+      t.ring.rotation.x = Math.PI / 2 + Math.sin(t.ph * 3) * .25;
+      if (c.axis) {
+        t.u += t.dir * c.speed * dt;
+        if (t.u > c.hi) { t.u = c.hi; t.dir = -1; } else if (t.u < c.lo) { t.u = c.lo; t.dir = 1; }
+        if (c.axis === 'x') { t.pos.x = t.u; t.pos.z = c.c; } else { t.pos.z = t.u; t.pos.x = c.c; }
+        const ty = c.axis === 'x' ? (t.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (t.dir > 0 ? 0 : Math.PI);
+        t.g.rotation.y = angLerp(t.g.rotation.y, ty, damp(8, dt));
+      } else t.g.rotation.y = angLerp(t.g.rotation.y, Math.atan2(P.x - t.pos.x, P.z - t.pos.z), damp(3, dt));
+    }
+    t.cage.visible = frozen;
+    if (!frozen) t.arcs.forEach(a => { a.visible = false; });
+    const col = frozen ? 0xe9c6ff : 0xff7a3c;
+    t.eyeM.color.setHex(col); t.ringM.color.setHex(col); t.haloM.color.setHex(frozen ? 0xb45cff : 0xff7a3c);
+  }
+}
+holdBtn('zap', fireNet, null);
 
 /* ---------- Kamera ---------- */
 const camT = new THREE.Vector3(P.x, 1.4, P.z), camP = new THREE.Vector3();
@@ -531,7 +696,9 @@ function updateCamera(dt) {
   camT.lerp(new THREE.Vector3(P.x, P.y + 1.4, P.z), damp(10, dt));
   const cp = Math.cos(pitch), d = dist + (P.gliding ? 1.5 : 0);
   camP.set(camT.x + Math.sin(yaw) * cp * d, Math.max(.5, camT.y + Math.sin(pitch) * d), camT.z + Math.cos(yaw) * cp * d);
-  camera.position.copy(camP); camera.lookAt(camT);
+  camera.position.copy(camP);
+  if (shake > 0) { shake = Math.max(0, shake - dt); camera.position.x += (R() - .5) * shake * .6; camera.position.y += (R() - .5) * shake * .6; }
+  camera.lookAt(camT);
   const fov = lerp(camera.fov, (P.gliding || P.speed > 8) ? 70 : 62, damp(4, dt));
   if (Math.abs(fov - camera.fov) > .01) { camera.fov = fov; camera.updateProjectionMatrix(); }
   sky.position.copy(camera.position);
@@ -551,6 +718,7 @@ function loop() {
   requestAnimationFrame(loop);
   const dt = Math.min(clock.getDelta(), .05); t += dt;
   if (started) updatePlayer(dt); else { yaw += dt * .15; updatePlayer(dt); }
+  try { updateAttack(dt); updateTargets(dt); } catch (e) { if (!window.__atkErr) { window.__atkErr = 1; console.error(e); } }
   updateCamera(dt); updateRain(dt, P.x, P.z); updateSparks(dt);
   signMat.color.setScalar(.85 + .15 * Math.sin(t * 7) * Math.sin(t * 2.3));
   renderer.render(scene, camera);
