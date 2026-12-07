@@ -290,7 +290,7 @@ function updateRain(dt, px, pz) {
 /* ---------- Elektrik kıvılcımları ---------- */
 const SN = 120, spPos = new Float32Array(SN * 3), spCol = new Float32Array(SN * 3), spVel = new Float32Array(SN * 3), spLife = new Float32Array(SN);
 const spGeo = new THREE.BufferGeometry(); spGeo.setAttribute('position', new THREE.BufferAttribute(spPos, 3)); spGeo.setAttribute('color', new THREE.BufferAttribute(spCol, 3));
-const sparks = new THREE.Points(spGeo, new THREE.PointsMaterial({ size: .28, map: glow, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+const sparks = new THREE.Points(spGeo, new THREE.PointsMaterial({ size: .32, map: glow, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
 sparks.frustumCulled = false; scene.add(sparks);
 let spIdx = 0;
 function emit(p, n, spd) {
@@ -313,50 +313,91 @@ function updateSparks(dt) {
 
 /* ---------- PANDA MODELİ ----------
    Gerçek bir GLB modele geçerken yalnızca createPandaModel() fonksiyonunu değiştir.
-   Dönen nesne: { root, legL, legR, armL, armR, body, pawL, pawR, arcs } sözleşmesini koru
-   (veya animatePanda'yı yeni iskelete göre uyarla). Model +Z yönüne bakmalı, ayakları y=0'da olmalı. */
+   Dönen nesne: { root, model, body, sy, head, armL, armR, legL, legR, pawL, pawR, arcs, pawGlowM, eyeGlowM, phase }
+   sözleşmesini koru (veya animatePanda'yı yeni iskelete göre uyarla). Model +Z yönüne bakmalı, ayakları y=0'da olmalı. */
 function createPandaModel() {
   const root = new THREE.Group(), model = new THREE.Group(); root.add(model);
-  const fur = new THREE.MeshStandardMaterial({ color: 0xf4ebd3, roughness: .85 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x2a1245, roughness: .7 });
-  const pawM = new THREE.MeshStandardMaterial({ color: 0x3b1d66, emissive: 0x9333ea, emissiveIntensity: .9, roughness: .5 });
-  const eyeM = new THREE.MeshBasicMaterial({ color: 0xd08bff });
-  const S = new THREE.SphereGeometry(1, 18, 12);
+  const fur = new THREE.MeshStandardMaterial({ color: 0xf6edd6, roughness: .88, emissive: 0x3a3150, emissiveIntensity: .45 });
+  const dark = new THREE.MeshStandardMaterial({ color: 0x35185a, roughness: .65, emissive: 0x2a0f4a, emissiveIntensity: .5 });
+  const gear = new THREE.MeshStandardMaterial({ color: 0x2a1245, roughness: .45, metalness: .3, emissive: 0x7c2fd6, emissiveIntensity: .7 });
+  const pawM = new THREE.MeshStandardMaterial({ color: 0x3b1d66, emissive: 0xa23cff, emissiveIntensity: 1.1, roughness: .45 });
+  const eyeM = new THREE.MeshBasicMaterial({ color: 0xeab8ff });
+  const boltM = new THREE.MeshBasicMaterial({ color: 0xc77dff, side: THREE.DoubleSide });
+  const mkGlow = () => new THREE.SpriteMaterial({ map: glow, color: 0xb45cff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+  const pawGlowM = mkGlow(), eyeGlowM = mkGlow();
+  const S = new THREE.SphereGeometry(1, 20, 14);
   const mk = (m, x, y, z, sx, sy, sz, p) => { const o = new THREE.Mesh(S, m); o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.castShadow = true; (p || model).add(o); return o; };
-  const body = mk(fur, 0, .85, 0, .52, .6, .46);
-  mk(fur, 0, .8, .1, .44, .5, .42);
-  const head = new THREE.Group(); head.position.set(0, 1.55, .05); model.add(head);
-  mk(fur, 0, 0, 0, .5, .44, .46, head);
+  const spr = (m, p, s, x, y, z) => { const o = new THREE.Sprite(m); o.scale.set(s, s, 1); o.position.set(x || 0, y || 0, z || 0); p.add(o); return o; };
+  const arcs = [];
+  const addArcs = (parent, n, len) => {
+    for (let i = 0; i < n; i++) {
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(7 * 3), 3));
+      const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: i % 2 ? 0xb45cff : 0xf0d4ff, transparent: true, opacity: .95, blending: THREE.AdditiveBlending, depthWrite: false }));
+      line.frustumCulled = false; line.userData.len = len; parent.add(line); arcs.push(line);
+    }
+  };
+  const anchor = (p, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); p.add(g); return g; };
+
+  /* Gövde: geniş omuz, dolgun göğüs, ince bel */
+  const body = mk(fur, 0, .86, 0, .56, .62, .46);
+  mk(fur, 0, 1.05, .05, .5, .4, .4);
+  mk(fur, 0, .62, .02, .4, .3, .36);
+  mk(fur, 0, .75, -.42, .17, .17, .17); // kuyruk
+  const belt = new THREE.Mesh(new THREE.TorusGeometry(.38, .05, 8, 20), gear); belt.rotation.x = Math.PI / 2; belt.position.y = .6; belt.scale.set(1, .95, 1.1); model.add(belt);
+  mk(pawM, 0, .6, .42, .09, .09, .05);
+  /* Göğüste mor şimşek amblemi */
+  const sh = new THREE.Shape(); [[.06, .18], [-.1, -.02], [-.01, -.02], [-.06, -.18], [.1, .03], [.01, .03]].forEach((p, i) => i ? sh.lineTo(p[0], p[1]) : sh.moveTo(p[0], p[1]));
+  const bolt = new THREE.Mesh(new THREE.ShapeGeometry(sh), boltM); bolt.position.set(0, 1.02, .462); bolt.rotation.x = -.12; model.add(bolt);
+  spr(pawGlowM, model, .7, 0, 1.02, .5);
+  addArcs(anchor(model, 0, 1.02, .46), 2, .35);
+
+  /* Kafa */
+  const head = new THREE.Group(); head.position.set(0, 1.64, .06); model.add(head);
+  mk(fur, 0, 0, 0, .52, .45, .47, head);
   for (const s of [-1, 1]) {
-    mk(dark, s * .37, .38, -.02, .17, .17, .1, head);
-    const patch = mk(dark, s * .19, .05, .36, .14, .18, .07, head); patch.rotation.z = s * .35;
-    mk(eyeM, s * .19, .06, .41, .055, .075, .04, head);
+    mk(fur, s * .42, -.1, .1, .14, .13, .14, head);                 // yanak tüyü
+    mk(dark, s * .38, .4, -.03, .18, .18, .09, head);               // koyu mor kulak
+    mk(pawM, s * .38, .4, .02, .09, .09, .04, head);                // kulak içi enerji
+    const patch = mk(dark, s * .2, .06, .37, .14, .19, .08, head); patch.rotation.z = s * .4;
+    mk(eyeM, s * .2, .07, .43, .06, .085, .04, head);               // parlayan göz
+    spr(eyeGlowM, head, .34, s * .2, .07, .47);
+    const brow = mk(dark, s * .2, .21, .4, .13, .028, .05, head); brow.rotation.z = s * .35; // kararlı bakış
+    addArcs(anchor(head, s * .38, .4, 0), 1, .3);
   }
   mk(fur, 0, -.1, .38, .18, .13, .13, head);
   mk(dark, 0, -.04, .49, .07, .05, .05, head);
-  mk(fur, 0, .75, -.42, .15, .15, .15);
-  const limb = (x, y, sy, len, w) => {
-    const piv = new THREE.Group(); piv.position.set(x, y, 0); model.add(piv);
-    mk(fur, 0, -len / 2, 0, w, len / 2, w, piv); return piv;
+
+  /* Kollar: kaslı üst kol, iri ön kol, parlayan bileklik, elektrikli pati */
+  const mkArm = s => {
+    const piv = new THREE.Group(); piv.position.set(s * .56, 1.14, 0); model.add(piv);
+    mk(fur, s * -.04, .06, 0, .2, .2, .2, piv);
+    mk(fur, 0, -.25, 0, .17, .3, .17, piv);
+    mk(fur, 0, -.5, .01, .2, .22, .2, piv);
+    const br = new THREE.Mesh(new THREE.TorusGeometry(.17, .035, 8, 16), pawM); br.rotation.x = Math.PI / 2; br.position.y = -.62; piv.add(br);
+    const paw = mk(pawM, 0, -.74, .03, .19, .17, .19, piv);
+    spr(pawGlowM, piv, .75, 0, -.74, .05);
+    addArcs(anchor(piv, 0, -.74, .03), 3, .7);
+    return { piv, paw };
   };
-  const armL = limb(-.5, 1.1, 1, .6, .15), armR = limb(.5, 1.1, 1, .6, .15);
-  const legL = limb(-.22, .5, 1, .45, .19), legR = limb(.22, .5, 1, .45, .19);
-  const pawL = mk(pawM, 0, -.62, .02, .17, .17, .17, armL), pawR = mk(pawM, 0, -.62, .02, .17, .17, .17, armR);
-  mk(pawM, 0, -.46, .06, .2, .12, .27, legL); mk(pawM, 0, -.46, .06, .2, .12, .27, legR);
-  const arcs = [];
-  for (const paw of [pawL, pawR]) for (let n = 0; n < 2; n++) {
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(7 * 3), 3));
-    const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xe9c6ff, transparent: true, opacity: .9 }));
-    line.frustumCulled = false; paw.add(line); arcs.push(line);
-  }
-  return { root, model, body, head, armL, armR, legL, legR, pawL, pawR, arcs, phase: 0 };
+  const aL = mkArm(-1), aR = mkArm(1);
+  /* Bacaklar: güçlü uyluk, koyu mor botlar, enerji halkası */
+  const mkLeg = s => {
+    const piv = new THREE.Group(); piv.position.set(s * .24, .52, 0); model.add(piv);
+    mk(fur, 0, -.2, 0, .21, .3, .23, piv);
+    mk(gear, 0, -.4, .05, .22, .13, .28, piv);
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(.2, .03, 8, 16), pawM); ring.rotation.x = Math.PI / 2; ring.position.y = -.33; piv.add(ring);
+    return piv;
+  };
+  return { root, model, body, sy: .62, head, armL: aL.piv, armR: aR.piv, legL: mkLeg(-1), legR: mkLeg(1), pawL: aL.paw, pawR: aR.paw, arcs, pawGlowM, eyeGlowM, phase: 0 };
 }
 const panda = createPandaModel();
 const player = new THREE.Group(); player.add(panda.root); scene.add(player);
 
 function rearc(line) {
-  const p = line.geometry.attributes.position.array, d = new THREE.Vector3(R() - .5, R() - .2, R() - .5).normalize().multiplyScalar(.45 + R() * .25);
-  for (let k = 0; k < 7; k++) { const t = k / 6, j = k && k < 6 ? .09 : 0; p[k * 3] = d.x * t + (R() - .5) * j; p[k * 3 + 1] = d.y * t + (R() - .5) * j; p[k * 3 + 2] = d.z * t + (R() - .5) * j; }
+  const p = line.geometry.attributes.position.array, L = line.userData.len || .6;
+  line.visible = R() > .15;
+  const d = new THREE.Vector3(R() - .5, R() - .25, R() - .5).normalize().multiplyScalar(L * (.6 + R() * .5));
+  for (let k = 0; k < 7; k++) { const t = k / 6, j = k && k < 6 ? L * .18 : 0; p[k * 3] = d.x * t + (R() - .5) * j; p[k * 3 + 1] = d.y * t + (R() - .5) * j; p[k * 3 + 2] = d.z * t + (R() - .5) * j; }
   line.geometry.attributes.position.needsUpdate = true;
 }
 function animatePanda(dt, st) {
@@ -365,7 +406,7 @@ function animatePanda(dt, st) {
   a.phase += dt * (4 + st.speed * 1.1);
   const sw = Math.sin(a.phase) * Math.min(st.speed / 5, 1) * .9;
   let lx = 0, ax = 0, az = 0, tilt = 0, bob = 0;
-  if (st.grounded) { lx = sw; ax = -sw; az = .12; tilt = st.speed > 7 ? .18 : 0; bob = Math.abs(Math.sin(a.phase)) * .06 * Math.min(st.speed / 5, 1); }
+  if (st.grounded) { lx = sw; ax = -sw; az = .18; tilt = st.speed > 7 ? .18 : 0; bob = Math.abs(Math.sin(a.phase)) * .06 * Math.min(st.speed / 5, 1); }
   else if (st.gliding) { lx = .5; ax = 0; az = 1.4; tilt = .5; }
   else { lx = st.vy > 0 ? -.8 : .3; ax = -2.4; az = .3; tilt = .1; }
   set(a.legL, 'x', lx); set(a.legR, 'x', -lx * (st.grounded ? 1 : -1));
@@ -373,11 +414,14 @@ function animatePanda(dt, st) {
   set(a.armL, 'z', -az); set(a.armR, 'z', az);
   set(a.model, 'x', tilt);
   a.model.position.y = lerp(a.model.position.y, bob, k);
-  const breathe = 1 + Math.sin(performance.now() / 600) * .012;
-  a.body.scale.y = .6 * breathe;
+  a.body.scale.y = a.sy * (1 + Math.sin(performance.now() / 600) * .012);
   st.squash = Math.max(0, st.squash - dt * 2.5);
   const sq = st.squash; a.root.scale.set(1 + sq * .35, 1 - sq * .35, 1 + sq * .35);
   a.head.rotation.x = lerp(a.head.rotation.x, -tilt * .5, k);
+  /* Enerji parlaması: süzülürken ve koşarken güçlenir */
+  const tt = performance.now() / 1000, boost = st.gliding ? .35 : st.speed > 8 ? .15 : 0;
+  a.pawGlowM.opacity = Math.min(1, .55 + boost + .25 * Math.sin(tt * 12));
+  a.eyeGlowM.opacity = Math.min(1, .75 + boost + .2 * Math.sin(tt * 5));
 }
 
 /* ---------- Girdi ---------- */
@@ -471,7 +515,7 @@ function updatePlayer(dt) {
   collide(prevY);
   if (P.grounded && !wasGround && impact < -6) { P.squash = Math.min(.5, -impact / 30); emit(pawWorld(panda.pawL), 6, 4); emit(pawWorld(panda.pawR), 6, 4); }
   if (P.grounded && P.speed > 6 && R() < .5) emit(pawWorld(R() < .5 ? panda.pawL : panda.pawR), 1, 2);
-  if (R() < .03) emit(pawWorld(R() < .5 ? panda.pawL : panda.pawR), 1, 1.5);
+  if (R() < .15) emit(pawWorld(R() < .5 ? panda.pawL : panda.pawR), 1, 1.5);
   /* görünüm */
   player.position.set(P.x, P.y, P.z); player.rotation.y = P.face;
   animatePanda(dt, { speed: P.speed, grounded: P.grounded, gliding: P.gliding, vy: P.vy, squash: P.squash }); P.squash = P.squash;
