@@ -25,6 +25,27 @@ canvas{display:block;position:fixed;inset:0;width:100%;height:100%}
 #hit{position:fixed;top:18%;left:50%;transform:translateX(-50%);font-weight:800;letter-spacing:3px;color:#e9d5ff;text-shadow:0 0 12px #a855f7,0 0 26px #7c3aed;opacity:0;pointer-events:none;z-index:4;white-space:nowrap}
 #hit.show{animation:hit 1s ease-out}
 @keyframes hit{0%{opacity:1;transform:translate(-50%,0) scale(1.25)}100%{opacity:0;transform:translate(-50%,-22px) scale(1)}}
+#scan{right:calc(max(0px,env(safe-area-inset-right)) + 228px);bottom:calc(max(0px,env(safe-area-inset-bottom)) + 140px);width:72px;height:72px;font-size:12px;letter-spacing:2px;background:radial-gradient(circle,rgba(90,200,255,.28),rgba(120,60,220,.45));border-color:#7de3ff;box-shadow:0 0 18px rgba(90,200,255,.6),inset 0 0 14px rgba(160,90,255,.5);text-shadow:0 0 8px #7de3ff}
+#scan::after{content:"";position:absolute;inset:5px;border-radius:50%;border:1px dashed rgba(190,230,255,.85);animation:spin 7s linear infinite;pointer-events:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+#scan.cd{opacity:.45}
+#scan.cd::after{animation-play-state:paused}
+#scanpanel{position:fixed;top:max(12px,env(safe-area-inset-top));right:max(16px,env(safe-area-inset-right));width:220px;padding:8px 12px 9px;font:600 10.5px/1.4 ui-monospace,Menlo,Consolas,monospace;letter-spacing:1px;color:#cfe9ff;background:linear-gradient(135deg,rgba(40,14,90,.72),rgba(10,20,60,.62));border:1px solid rgba(150,110,255,.8);box-shadow:0 0 18px rgba(140,80,255,.45),inset 0 0 22px rgba(90,60,200,.25);clip-path:polygon(0 0,calc(100% - 14px) 0,100% 14px,100% 100%,14px 100%,0 calc(100% - 14px));pointer-events:none;z-index:4;opacity:0;transform:translateX(16px);transition:opacity .25s,transform .25s;overflow:hidden}
+#scanpanel.show{opacity:1;transform:none}
+.sp-bar{position:absolute;left:0;right:0;top:0;height:2px;background:linear-gradient(90deg,transparent,#7de3ff,transparent);animation:spscan 1.6s linear infinite}
+#scanpanel:not(.show) .sp-bar{animation:none}
+@keyframes spscan{from{top:0}to{top:100%}}
+.sp-h{color:#e9d5ff;font-size:12px;letter-spacing:2px;margin-bottom:5px;text-shadow:0 0 8px #a855f7}
+.sp-r{display:flex;justify-content:space-between;gap:8px}
+.sp-r span{color:#9db8e8}
+.sp-r b{color:#fff;font-weight:700;text-align:right}
+.thr{color:#ffd27a!important}
+.st-a{color:#ff9a6a!important}
+.st-f{color:#7de3ff!important}
+#sp-msg{display:none;color:#9db8e8}
+#scanpanel.none #sp-rows{display:none}
+#scanpanel.none #sp-msg{display:block}
+@media (max-height:420px){#scanpanel{width:200px;padding:6px 10px 7px;font-size:9.5px;line-height:1.3}.sp-h{font-size:11px;margin-bottom:3px}}
 #rot{display:none;position:fixed;top:8px;left:50%;transform:translateX(-50%);background:rgba(80,30,150,.8);padding:6px 12px;border-radius:14px;font-size:12px;z-index:5}
 @media (orientation:portrait){#rot{display:block}}
 #overlay{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:radial-gradient(circle at 50% 40%,rgba(60,20,110,.55),rgba(8,3,18,.9));z-index:10;text-align:center;padding:16px}
@@ -44,6 +65,17 @@ h1{margin:0;font-size:clamp(36px,9vw,72px);letter-spacing:6px;color:#e9d5ff;text
   <div class="btn" id="glide">⚡<br>SÜZÜL</div>
   <div class="btn" id="jump">ZIPLA</div>
   <div class="btn" id="zap">⚡<br>AĞ</div>
+  <div class="btn" id="scan">TARA</div>
+</div>
+<div id="scanpanel"><div class="sp-bar"></div>
+  <div class="sp-h" id="sp-h">TARAMA</div>
+  <div id="sp-rows">
+    <div class="sp-r"><span>HEDEF:</span><b>VOLT DRONU</b></div>
+    <div class="sp-r"><span>DURUM:</span><b id="sp-state" class="st-a">AKTİF</b></div>
+    <div class="sp-r"><span>MESAFE:</span><b id="sp-dist">0 m</b></div>
+    <div class="sp-r"><span>TEHDİT SEVİYESİ:</span><b class="thr">ORTA</b></div>
+  </div>
+  <div id="sp-msg"></div>
 </div>
 <div id="hit">⚡ HEDEF DONDURULDU</div>
 <div id="rot">Daha iyi deneyim için telefonu yatay çevir ↻</div>
@@ -52,7 +84,7 @@ h1{margin:0;font-size:clamp(36px,9vw,72px);letter-spacing:6px;color:#e9d5ff;text
   <p>VOLT CITY • YAĞMURLU GECE</p>
   <button id="play">OYNA</button>
   <p id="msg"></p>
-  <small>Sol joystick: hareket (sonuna kadar itersen koşar) • Sağ düğmeler: zıpla / süzül / koş / ⚡AĞ (elektrik ağı fırlat) • Ekranı sürükle: kamera<br>Masaüstü: WASD + Space (zıpla) + Shift (koş) + E (süzül) + F (elektrik ağı) + fare sürükle</small>
+  <small>Sol joystick: hareket (sonuna kadar itersen koşar) • Sağ düğmeler: zıpla / süzül / koş / ⚡AĞ (elektrik ağı fırlat) / TARA (holografik tarama) • Ekranı sürükle: kamera<br>Masaüstü: WASD + Space (zıpla) + Shift (koş) + E (süzül) + F (elektrik ağı) + Q (tarama) + fare sürükle</small>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -472,6 +504,7 @@ addEventListener('keydown', e => {
   const k = e.code; inp.keys[k] = true;
   if (k === 'Space') { if (!e.repeat) jumpBuf = .15; inp.jump = true; e.preventDefault(); }
   if (k === 'KeyF' && !e.repeat) fireNet();
+  if (k === 'KeyQ' && !e.repeat) startScan();
 });
 addEventListener('keyup', e => { inp.keys[e.code] = false; if (e.code === 'Space') inp.jump = false; });
 addEventListener('blur', () => { inp.keys = {}; inp.jump = false; });
@@ -726,6 +759,139 @@ function updateTargets(dt) {
 }
 holdBtn('zap', fireNet, null);
 
+/* ---------- HOLOGRAFİK TARAMA SİSTEMİ ---------- */
+const SCAN_RANGE = 20, SCAN_HALF = .75, SCAN_SWEEP = .9, SCAN_DUR = 1.35, SCAN_CD = 2.5, SCAN_SHOW = 5000;
+const scan = { active: false, t: 0, cd: 0, aim: 0, found: 0, noneUntil: 0, acc: 0, pt: 0 };
+const scanBtn = $('scan'); let scanCdOn = false;
+const holoTex = (() => {
+  const c = cv(128, 128), g = c.getContext('2d'); g.lineWidth = 2;
+  g.fillStyle = 'rgba(150,200,255,.12)'; g.fillRect(0, 0, 128, 128);
+  for (let i = 0; i < 8; i++) {
+    const p = i * 16 + 1;
+    g.strokeStyle = 'rgba(110,225,255,.95)'; g.beginPath(); g.moveTo(0, p); g.lineTo(128, p); g.stroke();
+    g.strokeStyle = 'rgba(190,110,255,.75)'; g.beginPath(); g.moveTo(p, 0); g.lineTo(p, 128); g.stroke();
+  }
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(10, 6); return t;
+})();
+const holoMat = new THREE.MeshBasicMaterial({ map: holoTex, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false });
+const scanG = new THREE.Group(); scanG.visible = false; scene.add(scanG);
+const coneH = new THREE.Group(); coneH.position.y = 1.0; scanG.add(coneH);
+{ // ileri doğru yayılan, yatay yönde yassı holografik ışın (tepe pandada, taban ileride: yerel +Z)
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(SCAN_RANGE * Math.tan(SCAN_HALF), SCAN_RANGE, 28, 1, true), holoMat);
+  cone.rotation.x = -Math.PI / 2; cone.position.z = SCAN_RANGE / 2; coneH.add(cone);
+}
+const scanArcs = [];
+for (let i = 0; i < 4; i++) { // 3 yay halka (ileri yelpaze) + 1 tam çevre şok halkası
+  const geo = i < 3 ? new THREE.RingGeometry(.965, 1, 40, 1, -Math.PI / 2 - SCAN_HALF, SCAN_HALF * 2) : new THREE.RingGeometry(.9, 1, 48);
+  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: i === 3 ? 0xb45cff : 0x5de1ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2; m.position.y = .02; scanG.add(m); scanArcs.push(m);
+}
+scanG.traverse(o => { o.frustumCulled = false; });
+/* Holografik veri parçacıkları (tek Points, 90 parçacık) */
+const HPN = 90, hpPos = new Float32Array(HPN * 3), hpCol = new Float32Array(HPN * 3), hpBase = new Float32Array(HPN * 3), hpVy = new Float32Array(HPN), hpLife = new Float32Array(HPN);
+const hpGeo = new THREE.BufferGeometry(); hpGeo.setAttribute('position', new THREE.BufferAttribute(hpPos, 3)); hpGeo.setAttribute('color', new THREE.BufferAttribute(hpCol, 3));
+const hpPts = new THREE.Points(hpGeo, new THREE.PointsMaterial({ size: .24, map: glow, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+hpPts.frustumCulled = false; hpPts.visible = false; scene.add(hpPts);
+let hpIdx = 0, hpAlive = 0;
+function hpEmit(front) {
+  const i = hpIdx++ % HPN, a = scan.aim + (R() * 2 - 1) * SCAN_HALF, r = front * (.4 + R() * .6);
+  hpPos[i * 3] = P.x + Math.sin(a) * r; hpPos[i * 3 + 1] = P.y + .1 + R() * 2.2; hpPos[i * 3 + 2] = P.z + Math.cos(a) * r;
+  hpVy[i] = .6 + R() * 1.2; hpLife[i] = .8 + R() * .7;
+  if (R() < .5) { hpBase[i * 3] = .36; hpBase[i * 3 + 1] = .88; hpBase[i * 3 + 2] = 1; } else { hpBase[i * 3] = .7; hpBase[i * 3 + 1] = .36; hpBase[i * 3 + 2] = 1; }
+}
+function hpUpdate(dt) {
+  if (!scan.active && hpAlive === 0) { hpPts.visible = false; return; }
+  hpPts.visible = true; let alive = 0;
+  for (let i = 0; i < HPN; i++) {
+    if (hpLife[i] <= 0) { hpCol[i * 3] = hpCol[i * 3 + 1] = hpCol[i * 3 + 2] = 0; continue; }
+    alive++; hpLife[i] -= dt; hpPos[i * 3 + 1] += hpVy[i] * dt;
+    const f = Math.min(1, hpLife[i] / .5);
+    hpCol[i * 3] = hpBase[i * 3] * f; hpCol[i * 3 + 1] = hpBase[i * 3 + 1] * f; hpCol[i * 3 + 2] = hpBase[i * 3 + 2] * f;
+  }
+  hpAlive = alive; hpGeo.attributes.position.needsUpdate = true; hpGeo.attributes.color.needsUpdate = true;
+}
+/* Drone üzerinde holografik tarama çerçevesi: köşe ayraçları (paylaşılan geometri/malzeme) */
+const frameGeo = (() => {
+  const h = 1.25, l = .4, v = [];
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const sz of [-1, 1]) {
+    const x = sx * h, y = sy * h, z = sz * h;
+    v.push(x, y, z, x - sx * l, y, z, x, y, z, x, y - sy * l, z, x, y, z, x, y, z - sz * l);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); return g;
+})();
+const frameMat = new THREE.LineBasicMaterial({ color: 0xc58bff, transparent: true, opacity: .9, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false });
+const frameMat2 = new THREE.LineBasicMaterial({ color: 0x5de1ff, transparent: true, opacity: .8, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false });
+targets.forEach(t => {
+  const fr = new THREE.Group(), a = new THREE.LineSegments(frameGeo, frameMat), b = new THREE.LineSegments(frameGeo, frameMat2);
+  b.scale.setScalar(.72); b.rotation.y = Math.PI / 4; a.renderOrder = b.renderOrder = 20; a.frustumCulled = b.frustumCulled = false;
+  fr.add(a, b); fr.visible = false; t.g.add(fr); t.scanFrame = fr; t.scanUntil = 0; t.scanned = false;
+});
+/* Analiz paneli (DOM; yalnızca durum değişince yazılır) */
+const pnl = $('scanpanel'), pnlH = $('sp-h'), pnlMsg = $('sp-msg'), pnlSt = $('sp-state'), pnlDist = $('sp-dist');
+let pnlMode = 'off', pnlTitle = '', pnlMsgT = '', pnlStT = '', pnlDistT = '';
+function updatePanel(now) {
+  let best = null, bd = 1e9, n = 0;
+  for (const t of targets) if (now < t.scanUntil) { n++; const d = Math.hypot(t.pos.x - P.x, t.pos.y - (P.y + 1), t.pos.z - P.z); if (d < bd) { bd = d; best = t; } }
+  let mode = 'off', title = '', msg = '';
+  if (best) { mode = 'found'; title = 'HEDEF ALGILANDI' + (n > 1 ? ' ×' + n : ''); }
+  else if (scan.active) { mode = 'busy'; title = 'TARAMA SÜRÜYOR'; msg = 'Çevre analiz ediliyor…'; }
+  else if (now < scan.noneUntil) { mode = 'none'; title = 'HEDEF ALGILANMADI'; msg = 'Menzilde Volt Dronu yok'; }
+  if (mode !== pnlMode) { pnlMode = mode; pnl.classList.toggle('show', mode !== 'off'); pnl.classList.toggle('none', mode === 'busy' || mode === 'none'); }
+  if (mode === 'off') return;
+  if (title !== pnlTitle) { pnlTitle = title; pnlH.textContent = title; }
+  if (msg !== pnlMsgT) { pnlMsgT = msg; pnlMsg.textContent = msg; }
+  if (best) {
+    const st = best.frozen ? 'DONDURULMUŞ' : 'AKTİF', ds = bd.toFixed(1).replace('.', ',') + ' m';
+    if (st !== pnlStT) { pnlStT = st; pnlSt.textContent = st; pnlSt.className = best.frozen ? 'st-f' : 'st-a'; }
+    if (ds !== pnlDistT) { pnlDistT = ds; pnlDist.textContent = ds; }
+  }
+}
+/* Tek dokunuşla başlar; bekleme sürerken/tarama sürerken gelen dokunuşlar yok sayılır */
+function startScan() {
+  if (!started || scan.active || scan.cd > 0) return;
+  scan.active = true; scan.t = 0; scan.cd = SCAN_CD; scan.found = 0; scan.acc = 0; scan.aim = P.face;
+  for (const t of targets) t.scanned = false;
+  scanG.visible = true; holoTex.offset.set(0, 0);
+}
+function updateScan(dt) {
+  const now = performance.now();
+  scan.cd = Math.max(0, scan.cd - dt);
+  const cdOn = scan.cd > 0; if (cdOn !== scanCdOn) { scanCdOn = cdOn; scanBtn.classList.toggle('cd', cdOn); }
+  if (scan.active) {
+    scan.t += dt;
+    scan.aim = angLerp(scan.aim, P.face, damp(8, dt)); // ışın pandanın önünde kalır
+    const u = Math.min(1, scan.t / SCAN_SWEEP), front = Math.max(.001, SCAN_RANGE * (1 - Math.pow(1 - u, 2)));
+    const fade = scan.t < SCAN_SWEEP ? 1 : Math.max(0, 1 - (scan.t - SCAN_SWEEP) / (SCAN_DUR - SCAN_SWEEP));
+    scanG.position.set(P.x, P.y + .1, P.z); scanG.rotation.y = scan.aim;
+    const k = front / SCAN_RANGE; coneH.scale.set(k, k * .12, k);
+    holoTex.offset.y -= dt * .9;
+    holoMat.opacity = .55 * fade * (.85 + .15 * Math.sin(scan.t * 30));
+    for (let i = 0; i < 3; i++) { const r = Math.max(.001, front * (1 - i * .2)), m = scanArcs[i]; m.scale.set(r, r, 1); m.material.opacity = (.85 - i * .22) * fade; }
+    const tf = scan.t / .5, fr = scanArcs[3];
+    if (tf < 1) { const r = lerp(.5, 7, 1 - (1 - tf) * (1 - tf)); fr.scale.set(r, r, 1); fr.material.opacity = (1 - tf) * .9; } else fr.material.opacity = 0;
+    /* algılama: genişleyen ışın cephesi + ileri yelpaze */
+    for (const t of targets) {
+      if (t.scanned) continue;
+      const dx = t.pos.x - P.x, dz = t.pos.z - P.z, hd = Math.hypot(dx, dz);
+      if (hd <= front && hd <= SCAN_RANGE && Math.abs(angD(Math.atan2(dx, dz), scan.aim)) <= SCAN_HALF) {
+        t.scanned = true; t.scanUntil = now + SCAN_SHOW; scan.found++;
+        t.scanFrame.scale.setScalar(1.8); emit(t.pos, 10, 5);
+      }
+    }
+    if (scan.t < SCAN_SWEEP + .2 && front > 1) { scan.acc += dt * 90; while (scan.acc >= 1) { scan.acc -= 1; hpEmit(front); } }
+    if (scan.t >= SCAN_DUR) { scan.active = false; scanG.visible = false; holoMat.opacity = 0; if (!scan.found) scan.noneUntil = now + 2500; }
+  }
+  hpUpdate(dt);
+  frameMat.opacity = .65 + .3 * Math.sin(now / 90); frameMat2.opacity = .55 + .3 * Math.sin(now / 90 + 1.6);
+  for (const t of targets) {
+    const f = t.scanFrame, left = t.scanUntil - now, on = left > 0;
+    if (on !== f.visible) f.visible = on;
+    if (on) { f.scale.setScalar(lerp(f.scale.x, Math.min(1, left / 250), damp(12, dt))); f.rotation.y += dt * .9; }
+  }
+  scan.pt -= dt; if (scan.pt <= 0) { scan.pt = .1; updatePanel(now); }
+}
+holdBtn('scan', startScan, null);
+
 /* ---------- Kamera ---------- */
 const camT = new THREE.Vector3(P.x, 1.4, P.z), camP = new THREE.Vector3();
 function updateCamera(dt) {
@@ -754,7 +920,7 @@ function loop() {
   requestAnimationFrame(loop);
   const dt = Math.min(clock.getDelta(), .05); t += dt;
   if (started) updatePlayer(dt); else { yaw += dt * .15; updatePlayer(dt); }
-  guard(updateAttack, dt); guard(updateTargets, dt);
+  guard(updateAttack, dt); guard(updateTargets, dt); guard(updateScan, dt);
   updateCamera(dt); updateRain(dt, P.x, P.z); updateSparks(dt);
   signMat.color.setScalar(.85 + .15 * Math.sin(t * 7) * Math.sin(t * 2.3));
   renderer.render(scene, camera);
