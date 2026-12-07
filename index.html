@@ -403,7 +403,7 @@ const player = new THREE.Group(); player.add(panda.root); scene.add(player);
 function rearc(line) {
   const p = line.geometry.attributes.position.array, L = (line.userData.len || .6) * arcBoost;
   line.visible = R() > .15;
-  const d = new THREE.Vector3(R() - .5, R() - .25, R() - .5).normalize().multiplyScalar(L * (.6 + R() * .5));
+  const d = _arcV.set(R() - .5, R() - .25, R() - .5).normalize().multiplyScalar(L * (.6 + R() * .5));
   for (let k = 0; k < 7; k++) { const t = k / 6, j = k && k < 6 ? L * .18 : 0; p[k * 3] = d.x * t + (R() - .5) * j; p[k * 3 + 1] = d.y * t + (R() - .5) * j; p[k * 3 + 2] = d.z * t + (R() - .5) * j; }
   line.geometry.attributes.position.needsUpdate = true;
 }
@@ -508,8 +508,8 @@ function updatePlayer(dt) {
   const k = damp(P.grounded ? 12 : 4, dt);
   P.vx = lerp(P.vx, tvx, k); P.vz = lerp(P.vz, tvz, k);
   P.speed = Math.hypot(P.vx, P.vz);
-  if (P.speed > .5) P.face = angLerp(P.face, Math.atan2(P.vx, P.vz), damp(14, dt));
-  if (atk.active) P.face = angLerp(P.face, atk.aim, damp(25, dt));
+  if (atk.active) P.face = angLerp(P.face, atk.aim, damp(30, dt)); // saldırıda hedef yöne dön (hız yönüyle çekişme yok)
+  else if (P.speed > .5) P.face = angLerp(P.face, Math.atan2(P.vx, P.vz), damp(14, dt));
   /* zıplama */
   P.coyote = P.grounded ? .1 : P.coyote - dt; jumpBuf -= dt;
   if (jumpBuf > 0 && P.coyote > 0) { P.vy = JUMP; P.grounded = false; P.coyote = 0; jumpBuf = 0; emit(pawWorld(panda.pawL), 8, 5); emit(pawWorld(panda.pawR), 8, 5); }
@@ -545,7 +545,6 @@ const ringTex = (() => { const c = cv(128, 128), g = c.getContext('2d'); g.strok
 const addSpr = (map, color) => new THREE.SpriteMaterial({ map, color, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0 });
 const flashSpr = new THREE.Sprite(addSpr(glow, 0xd9a6ff)), ringSpr = new THREE.Sprite(addSpr(ringTex, 0xe0b0ff));
 flashSpr.visible = false; ringSpr.visible = false; scene.add(flashSpr, ringSpr);
-const fxLight = new THREE.PointLight(0xb44cff, 0, 18, 1.5); scene.add(fxLight); // sahne başında oluşturulur (shader yeniden derlenmesin)
 const flash = { t: 0, pos: new THREE.Vector3() };
 
 /* 3 boyutlu elektrik ağı: öne doğru şişkin, halkalar + teller + düğüm parlamaları */
@@ -590,7 +589,7 @@ function makeTarget(cfg) {
   const halo = new THREE.Sprite(haloM); halo.scale.set(2, 2, 1);
   g.add(body, eye, ring, cage, halo);
   const arcs = []; for (let i = 0; i < 4; i++) arcs.push(newArc(g, .8, i % 2 ? 0xb45cff : 0xf0d4ff));
-  const t = { g, pos: g.position, cfg, baseY: cfg.y, u: 0, dir: 1, frozen: false, freezeEnd: 0, arcT: 0, ph: R() * 6.28, eyeM, ringM, haloM, ring, cage, arcs, freeze() { this.frozen = true; this.freezeEnd = performance.now() + FREEZE * 1000; } };
+  const t = { g, pos: g.position, cfg, baseY: cfg.y, u: 0, dir: 1, frozen: false, freezeEnd: 0, arcT: 0, ph: R() * 6.28, eyeM, ringM, haloM, halo, ring, cage, arcs, look: false, freeze() { this.frozen = true; this.freezeEnd = performance.now() + FREEZE * 1000; this.cage.scale.setScalar(1.6); } };
   if (cfg.axis) { t.u = cfg.lo + R() * (cfg.hi - cfg.lo); t.dir = R() < .5 ? 1 : -1; if (cfg.axis === 'x') g.position.set(t.u, cfg.y, cfg.c); else g.position.set(cfg.c, cfg.y, t.u); }
   else g.position.set(cfg.x, cfg.y, cfg.z);
   scene.add(g); targets.push(t);
@@ -598,8 +597,11 @@ function makeTarget(cfg) {
 [{ axis: 'x', c: 22, lo: -45, hi: 45, speed: 3.2, y: 2 }, { axis: 'x', c: -22, lo: -45, hi: 45, speed: 2.6, y: 1.8 }, { axis: 'z', c: -22, lo: -45, hi: 45, speed: 3, y: 2.2 },
  { x: -6, y: 1.8, z: -4 }, { x: 3, y: 2.2, z: -9 }].forEach(makeTarget);
 
-const _tv = new THREE.Vector3(), _camTarget = new THREE.Vector3(), zapBtn = $('zap');
-let zapCd = false;
+const _tv = new THREE.Vector3(), _camTarget = new THREE.Vector3(), _arcV = new THREE.Vector3(), _zAxis = new THREE.Vector3(0, 0, 1);
+const netState = { pos: new THREE.Vector3(), dir: new THREE.Vector3(), life: 0, target: null }; // tek ağ nesnesi yeniden kullanılır (yeni nesne üretilmez)
+const zapBtn = $('zap'); let zapCd = false, fxOn = false;
+const FX_COLOR = pLight2.color.getHex(), FX_BASE = pLight2.intensity; // ek ışık yok: efekt ışığı için mevcut dolgu ışığı (pLight2) geçici kullanılır
+function guard(fn, dt) { try { fn(dt); } catch (e) { if (!guard.err) { guard.err = 1; console.error(e); } } }
 function showHit() { const h = $('hit'); h.classList.remove('show'); void h.offsetWidth; h.classList.add('show'); }
 function impact(p, big) { flash.pos.copy(p); flash.t = .4; emit(p, big ? 46 : 16, big ? 10 : 6); if (big) shake = Math.max(shake, .35); }
 function removeNet(big) { if (!net) return; if (big !== undefined) impact(net.pos, big); net = null; netG.visible = false; }
@@ -608,9 +610,12 @@ function hitsWorld(p) {
   for (const c of cols) if (p.x > c.x0 && p.x < c.x1 && p.z > c.z0 && p.z < c.z1 && p.y < c.h) return true;
   return false;
 }
+/* Ağın görsel yönü = hareket yönü: ağ geometrisinde uç (merkez) z=0'da, kenar halkası z<0'da; yani modelin ileri ekseni +Z.
+   Grubun +Z ekseni doğrudan hareket vektörüne çevrilir (lookAt'a bağımlılık yok, ters dönme/roll sıçraması yok). */
+function orientNet() { netG.position.copy(net.pos); netG.quaternion.setFromUnitVectors(_zAxis, net.dir); }
 
-/* Saldırı başlatma: hızlı art arda dokunuşlar güvenli. Bekleme/animasyon sürerken gelen dokunuş yok sayılır;
-   hazır olmasına 0.3 sn kala yapılan dokunuş tampona alınıp hazır olunca atılır. */
+/* Saldırı başlatma: bekleme/animasyon sürerken gelen dokunuş yok sayılır; hazır olmasına 0.3 sn kala yapılan dokunuş
+   tampona alınıp hazır olunca atılır. */
 function fireNet() {
   if (!started) return;
   if (atk.active || atk.cd > 0) { atk.buf = .3; return; }
@@ -619,24 +624,31 @@ function fireNet() {
 }
 function spawnNet() {
   P.face = atk.aim; // panda tam olarak ağın gideceği yöne bakar
-  const dir = new THREE.Vector3(Math.sin(P.face), 0, Math.cos(P.face));
-  const pos = new THREE.Vector3(P.x, P.y + 1.15, P.z).addScaledVector(dir, .9);
-  let best = null, bs = 1e9;
-  for (const t of targets) { // çok hafif nişan yardımı (en fazla ~14°)
-    _tv.copy(t.pos).sub(pos); const hd = Math.hypot(_tv.x, _tv.z); if (hd > 40 || hd < .5) continue;
-    const ang = Math.abs(angD(Math.atan2(_tv.x, _tv.z), P.face)); if (ang > .25) continue;
-    const s = ang + hd * .01 + (t.frozen ? .3 : 0); if (s < bs) { bs = s; best = t; }
-  }
+  const sx = Math.sin(P.face), cz = Math.cos(P.face);
   removeNet(); // savunma: eski ağ kalmışsa sessizce temizle
-  net = { pos, dir, life: 0, target: best };
-  netG.visible = true;
+  net = netState; net.life = 0; net.target = null;
+  net.dir.set(sx, 0, cz);
+  net.pos.set(P.x + sx * .9, P.y + 1.15, P.z + cz * .9);
+  let bs = 1e9;
+  for (const t of targets) { // çok hafif nişan yardımı (en fazla ~14°)
+    _tv.copy(t.pos).sub(net.pos); const hd = Math.hypot(_tv.x, _tv.z); if (hd > 40 || hd < .5) continue;
+    const ang = Math.abs(angD(Math.atan2(_tv.x, _tv.z), P.face)); if (ang > .25) continue;
+    const s = ang + hd * .01 + (t.frozen ? .3 : 0); if (s < bs) { bs = s; net.target = t; }
+  }
+  orientNet(); netG.scale.setScalar(.6); netG.visible = true;
 }
 function updateNet(dt) {
   if (!net) return;
   net.life += dt;
-  if (net.target) { // yumuşak yönlendirme; hedef geride kalırsa bırakılır
-    _tv.copy(net.target.pos).sub(net.pos);
-    if (_tv.dot(net.dir) > 0) net.dir.lerp(_tv.normalize(), damp(4, dt)).normalize(); else net.target = null;
+  if (net.target) { // dönüş hızı sınırlı yönlendirme: ani yön değişimi yok; hedefe 3 m kala yön kilitlenir
+    _tv.copy(net.target.pos).sub(net.pos); const dist = _tv.length();
+    if (dist > 3) {
+      if (_tv.dot(net.dir) > 0) {
+        _tv.multiplyScalar(1 / dist);
+        const ang = Math.acos(Math.min(1, net.dir.dot(_tv)));
+        if (ang > 1e-4) net.dir.lerp(_tv, Math.min(1, 2.2 * dt / ang)).normalize();
+      } else net.target = null; // hedef geride kaldı
+    }
   }
   const s = lerp(.6, 1.9, Math.min(1, net.life / .5));
   const n = Math.max(1, Math.ceil(NET_SPEED * dt / .6)), step = NET_SPEED * dt / n; // alt adımlar: düşük FPS'te içinden geçmez
@@ -648,9 +660,8 @@ function updateNet(dt) {
   }
   if (hit) { showHit(); removeNet(true); return; }
   if (blocked || net.life > NET_LIFE) { removeNet(false); return; }
-  netG.scale.setScalar(s); netG.position.copy(net.pos);
-  netG.lookAt(net.pos.x + net.dir.x, net.pos.y + net.dir.y, net.pos.z + net.dir.z);
-  netSpin.rotation.z += dt * 6;
+  orientNet(); netG.scale.setScalar(s);
+  netSpin.rotation.z += dt * 6; // dönme yalnızca ileri eksen etrafında
   emit(net.pos, 2, 3);
 }
 function updateAttack(dt) {
@@ -665,18 +676,24 @@ function updateAttack(dt) {
     if (atk.t >= atk.dur) atk.active = false;
   }
   updateNet(dt);
-  let li = 0;
-  if (net) { fxLight.position.copy(net.pos); li = 3.5; }
+  let li = net ? 3.5 : 0;
   if (flash.t > 0) {
     flash.t = Math.max(0, flash.t - dt); const u = flash.t / .4;
     flashSpr.visible = true; ringSpr.visible = true;
     flashSpr.position.copy(flash.pos); ringSpr.position.copy(flash.pos);
     flashSpr.scale.setScalar(2 + (1 - u) * 7); ringSpr.scale.setScalar(1 + (1 - u) * 10);
     flashSpr.material.opacity = u; ringSpr.material.opacity = u;
-    if (!net) fxLight.position.copy(flash.pos);
-    li = Math.max(li, 9 * u);
+    li = Math.max(li, 8 * u);
   } else { flashSpr.visible = false; ringSpr.visible = false; }
-  fxLight.intensity = li;
+  if (li > 0) { fxOn = true; pLight2.color.setHex(0xb44cff); pLight2.intensity = Math.max(FX_BASE, li); pLight2.position.copy(net ? net.pos : flash.pos); }
+  else if (fxOn) { fxOn = false; pLight2.color.setHex(FX_COLOR); pLight2.intensity = FX_BASE; }
+}
+function setLook(t, on) { // yalnızca durum değişince çağrılır
+  t.look = on; t.cage.visible = on;
+  const col = on ? 0xe9c6ff : 0xff7a3c;
+  t.eyeM.color.setHex(col); t.ringM.color.setHex(col); t.haloM.color.setHex(on ? 0xb45cff : 0xff7a3c);
+  t.halo.scale.setScalar(on ? 3.4 : 2);
+  if (!on) t.arcs.forEach(a => { a.visible = false; });
 }
 /* Donma: gerçek zamana (performance.now) bağlı, tam FREEZE (3.5) sn sürer; yeni isabet süreyi baştan başlatır. */
 function updateTargets(dt) {
@@ -685,10 +702,13 @@ function updateTargets(dt) {
     t.ph += dt;
     const c = t.cfg;
     if (t.frozen && now >= t.freezeEnd) { t.frozen = false; impact(t.pos, false); } // süre bitti: normale dön
+    if (t.look !== t.frozen) setLook(t, t.frozen);
     if (t.frozen) {
       t.g.rotation.z = Math.sin(t.ph * 40) * .06;
       t.pos.y = lerp(t.pos.y, t.baseY - .35, damp(6, dt));
       t.cage.rotation.y += dt * 2;
+      t.cage.scale.setScalar(lerp(t.cage.scale.x, 1, damp(14, dt)));
+      t.cage.material.opacity = .65 + .3 * Math.sin(t.ph * 18);
       t.arcT -= dt; if (t.arcT <= 0) { t.arcT = .05; t.arcs.forEach(rearc); }
     } else {
       t.g.rotation.z = lerp(t.g.rotation.z, 0, damp(10, dt));
@@ -702,10 +722,6 @@ function updateTargets(dt) {
         t.g.rotation.y = angLerp(t.g.rotation.y, ty, damp(8, dt));
       } else t.g.rotation.y = angLerp(t.g.rotation.y, Math.atan2(P.x - t.pos.x, P.z - t.pos.z), damp(3, dt));
     }
-    t.cage.visible = t.frozen;
-    if (!t.frozen) t.arcs.forEach(a => { a.visible = false; });
-    const col = t.frozen ? 0xe9c6ff : 0xff7a3c;
-    t.eyeM.color.setHex(col); t.ringM.color.setHex(col); t.haloM.color.setHex(t.frozen ? 0xb45cff : 0xff7a3c);
   }
 }
 holdBtn('zap', fireNet, null);
@@ -738,7 +754,7 @@ function loop() {
   requestAnimationFrame(loop);
   const dt = Math.min(clock.getDelta(), .05); t += dt;
   if (started) updatePlayer(dt); else { yaw += dt * .15; updatePlayer(dt); }
-  try { updateAttack(dt); updateTargets(dt); } catch (e) { if (!window.__atkErr) { window.__atkErr = 1; console.error(e); } }
+  guard(updateAttack, dt); guard(updateTargets, dt);
   updateCamera(dt); updateRain(dt, P.x, P.z); updateSparks(dt);
   signMat.color.setScalar(.85 + .15 * Math.sin(t * 7) * Math.sin(t * 2.3));
   renderer.render(scene, camera);
