@@ -488,7 +488,8 @@ function collide(prevY) {
     }
   }
 }
-function pawWorld(paw) { const v = new THREE.Vector3(); paw.getWorldPosition(v); return v; }
+const pawTmp = Array.from({ length: 8 }, () => new THREE.Vector3()); let pawI = 0;
+function pawWorld(paw) { const v = pawTmp[pawI++ & 7]; paw.getWorldPosition(v); return v; } // geçici vektör havuzu (GC yok); sonucu saklama, hemen kullan
 let arcT = 0;
 function updatePlayer(dt) {
   const K = inp.keys;
@@ -536,8 +537,8 @@ function updatePlayer(dt) {
 }
 
 /* ---------- MOR ELEKTRİK AĞI SALDIRISI ---------- */
-const atk = { active: false, t: 0, dur: .42, fireAt: .16, fired: false, cd: 0, aim: 0 };
-const NET_SPEED = 24, NET_LIFE = 1.3, FREEZE = 3.5;
+const atk = { active: false, t: 0, dur: .42, fireAt: .16, fired: false, cd: 0, aim: 0, buf: 0 };
+const NET_SPEED = 24, NET_LIFE = 1.0, FREEZE = 3.5;
 let arcBoost = 1, shake = 0, net = null;
 const angD = (a, b) => ((b - a + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
 const ringTex = (() => { const c = cv(128, 128), g = c.getContext('2d'); g.strokeStyle = '#fff'; g.lineWidth = 7; g.shadowColor = '#c77dff'; g.shadowBlur = 14; g.beginPath(); g.arc(64, 64, 50, 0, Math.PI * 2); g.stroke(); return new THREE.CanvasTexture(c); })();
@@ -589,7 +590,7 @@ function makeTarget(cfg) {
   const halo = new THREE.Sprite(haloM); halo.scale.set(2, 2, 1);
   g.add(body, eye, ring, cage, halo);
   const arcs = []; for (let i = 0; i < 4; i++) arcs.push(newArc(g, .8, i % 2 ? 0xb45cff : 0xf0d4ff));
-  const t = { g, pos: g.position, cfg, baseY: cfg.y, u: 0, dir: 1, ft: 0, arcT: 0, ph: R() * 6.28, eyeM, ringM, haloM, ring, cage, arcs, freeze() { this.ft = FREEZE; } };
+  const t = { g, pos: g.position, cfg, baseY: cfg.y, u: 0, dir: 1, frozen: false, freezeEnd: 0, arcT: 0, ph: R() * 6.28, eyeM, ringM, haloM, ring, cage, arcs, freeze() { this.frozen = true; this.freezeEnd = performance.now() + FREEZE * 1000; } };
   if (cfg.axis) { t.u = cfg.lo + R() * (cfg.hi - cfg.lo); t.dir = R() < .5 ? 1 : -1; if (cfg.axis === 'x') g.position.set(t.u, cfg.y, cfg.c); else g.position.set(cfg.c, cfg.y, t.u); }
   else g.position.set(cfg.x, cfg.y, cfg.z);
   scene.add(g); targets.push(t);
@@ -597,47 +598,65 @@ function makeTarget(cfg) {
 [{ axis: 'x', c: 22, lo: -45, hi: 45, speed: 3.2, y: 2 }, { axis: 'x', c: -22, lo: -45, hi: 45, speed: 2.6, y: 1.8 }, { axis: 'z', c: -22, lo: -45, hi: 45, speed: 3, y: 2.2 },
  { x: -6, y: 1.8, z: -4 }, { x: 3, y: 2.2, z: -9 }].forEach(makeTarget);
 
+const _tv = new THREE.Vector3(), _camTarget = new THREE.Vector3(), zapBtn = $('zap');
+let zapCd = false;
 function showHit() { const h = $('hit'); h.classList.remove('show'); void h.offsetWidth; h.classList.add('show'); }
 function impact(p, big) { flash.pos.copy(p); flash.t = .4; emit(p, big ? 46 : 16, big ? 10 : 6); if (big) shake = Math.max(shake, .35); }
-function endNet(big) { impact(net.pos, big); net = null; netG.visible = false; }
+function removeNet(big) { if (!net) return; if (big !== undefined) impact(net.pos, big); net = null; netG.visible = false; }
+function hitsWorld(p) {
+  if (p.y < .05) return true;
+  for (const c of cols) if (p.x > c.x0 && p.x < c.x1 && p.z > c.z0 && p.z < c.z1 && p.y < c.h) return true;
+  return false;
+}
 
+/* Saldırı başlatma: hızlı art arda dokunuşlar güvenli. Bekleme/animasyon sürerken gelen dokunuş yok sayılır;
+   hazır olmasına 0.3 sn kala yapılan dokunuş tampona alınıp hazır olunca atılır. */
 function fireNet() {
-  if (!started || atk.active || atk.cd > 0) return;
-  atk.active = true; atk.t = 0; atk.fired = false; atk.cd = 1.2;
-  atk.aim = Math.atan2(-Math.sin(yaw), -Math.cos(yaw)); // kamera yönüne at
+  if (!started) return;
+  if (atk.active || atk.cd > 0) { atk.buf = .3; return; }
+  atk.buf = 0; atk.active = true; atk.t = 0; atk.fired = false; atk.cd = 1.2;
+  atk.aim = Math.atan2(-Math.sin(yaw), -Math.cos(yaw)); // kamera yönü = panda'nın döneceği yön
 }
 function spawnNet() {
-  const a = pawWorld(panda.pawL), b = pawWorld(panda.pawR), dir = new THREE.Vector3(Math.sin(atk.aim), 0, Math.cos(atk.aim));
-  const pos = a.add(b).multiplyScalar(.5).addScaledVector(dir, .7);
+  P.face = atk.aim; // panda tam olarak ağın gideceği yöne bakar
+  const dir = new THREE.Vector3(Math.sin(P.face), 0, Math.cos(P.face));
+  const pos = new THREE.Vector3(P.x, P.y + 1.15, P.z).addScaledVector(dir, .9);
   let best = null, bs = 1e9;
-  for (const t of targets) { // hafif nişan yardımı
-    const d = t.pos.clone().sub(pos), hd = Math.hypot(d.x, d.z); if (hd > 40 || hd < .5) continue;
-    const ang = Math.abs(angD(Math.atan2(d.x, d.z), atk.aim)); if (ang > .6) continue;
-    const s = ang + hd * .01 + (t.ft > 0 ? .3 : 0); if (s < bs) { bs = s; best = t; }
+  for (const t of targets) { // çok hafif nişan yardımı (en fazla ~14°)
+    _tv.copy(t.pos).sub(pos); const hd = Math.hypot(_tv.x, _tv.z); if (hd > 40 || hd < .5) continue;
+    const ang = Math.abs(angD(Math.atan2(_tv.x, _tv.z), P.face)); if (ang > .25) continue;
+    const s = ang + hd * .01 + (t.frozen ? .3 : 0); if (s < bs) { bs = s; best = t; }
   }
+  removeNet(); // savunma: eski ağ kalmışsa sessizce temizle
   net = { pos, dir, life: 0, target: best };
-  if (best) net.dir.copy(best.pos).sub(pos).normalize();
   netG.visible = true;
 }
 function updateNet(dt) {
   if (!net) return;
   net.life += dt;
-  if (net.target) net.dir.lerp(net.target.pos.clone().sub(net.pos).normalize(), damp(6, dt)).normalize();
-  net.pos.addScaledVector(net.dir, NET_SPEED * dt);
+  if (net.target) { // yumuşak yönlendirme; hedef geride kalırsa bırakılır
+    _tv.copy(net.target.pos).sub(net.pos);
+    if (_tv.dot(net.dir) > 0) net.dir.lerp(_tv.normalize(), damp(4, dt)).normalize(); else net.target = null;
+  }
   const s = lerp(.6, 1.9, Math.min(1, net.life / .5));
+  const n = Math.max(1, Math.ceil(NET_SPEED * dt / .6)), step = NET_SPEED * dt / n; // alt adımlar: düşük FPS'te içinden geçmez
+  let hit = false, blocked = false;
+  for (let i = 0; i < n && !hit && !blocked; i++) {
+    net.pos.addScaledVector(net.dir, step);
+    for (const t of targets) if (net.pos.distanceTo(t.pos) < s * .9 + .55) { t.freeze(); hit = true; }
+    if (!hit && hitsWorld(net.pos)) blocked = true;
+  }
+  if (hit) { showHit(); removeNet(true); return; }
+  if (blocked || net.life > NET_LIFE) { removeNet(false); return; }
   netG.scale.setScalar(s); netG.position.copy(net.pos);
   netG.lookAt(net.pos.x + net.dir.x, net.pos.y + net.dir.y, net.pos.z + net.dir.z);
   netSpin.rotation.z += dt * 6;
   emit(net.pos, 2, 3);
-  let hit = false;
-  for (const t of targets) if (net.pos.distanceTo(t.pos) < s * .9 + .55) { t.freeze(); hit = true; }
-  if (hit) { showHit(); endNet(true); return; }
-  if (net.pos.y < .05 || net.life > NET_LIFE) { endNet(false); return; }
-  for (const c of cols) if (net.pos.x > c.x0 && net.pos.x < c.x1 && net.pos.z > c.z0 && net.pos.z < c.z1 && net.pos.y < c.h) { endNet(false); return; }
 }
 function updateAttack(dt) {
   atk.cd = Math.max(0, atk.cd - dt);
-  $('zap').classList.toggle('cd', atk.cd > 0);
+  if (atk.buf > 0) { atk.buf -= dt; if (!atk.active && atk.cd <= 0) fireNet(); }
+  const cd = atk.cd > 0; if (cd !== zapCd) { zapCd = cd; zapBtn.classList.toggle('cd', cd); }
   arcBoost = lerp(arcBoost, atk.active ? 1.8 : 1, damp(15, dt));
   if (atk.active) {
     atk.t += dt;
@@ -659,17 +678,18 @@ function updateAttack(dt) {
   } else { flashSpr.visible = false; ringSpr.visible = false; }
   fxLight.intensity = li;
 }
+/* Donma: gerçek zamana (performance.now) bağlı, tam FREEZE (3.5) sn sürer; yeni isabet süreyi baştan başlatır. */
 function updateTargets(dt) {
+  const now = performance.now();
   for (const t of targets) {
     t.ph += dt;
-    const c = t.cfg, frozen = t.ft > 0;
-    if (frozen) {
-      t.ft -= dt;
+    const c = t.cfg;
+    if (t.frozen && now >= t.freezeEnd) { t.frozen = false; impact(t.pos, false); } // süre bitti: normale dön
+    if (t.frozen) {
       t.g.rotation.z = Math.sin(t.ph * 40) * .06;
       t.pos.y = lerp(t.pos.y, t.baseY - .35, damp(6, dt));
       t.cage.rotation.y += dt * 2;
       t.arcT -= dt; if (t.arcT <= 0) { t.arcT = .05; t.arcs.forEach(rearc); }
-      if (t.ft <= 0) impact(t.pos, false); // serbest kalırken küçük patlama
     } else {
       t.g.rotation.z = lerp(t.g.rotation.z, 0, damp(10, dt));
       t.pos.y = lerp(t.pos.y, t.baseY + Math.sin(t.ph * 2) * .15, damp(6, dt));
@@ -682,10 +702,10 @@ function updateTargets(dt) {
         t.g.rotation.y = angLerp(t.g.rotation.y, ty, damp(8, dt));
       } else t.g.rotation.y = angLerp(t.g.rotation.y, Math.atan2(P.x - t.pos.x, P.z - t.pos.z), damp(3, dt));
     }
-    t.cage.visible = frozen;
-    if (!frozen) t.arcs.forEach(a => { a.visible = false; });
-    const col = frozen ? 0xe9c6ff : 0xff7a3c;
-    t.eyeM.color.setHex(col); t.ringM.color.setHex(col); t.haloM.color.setHex(frozen ? 0xb45cff : 0xff7a3c);
+    t.cage.visible = t.frozen;
+    if (!t.frozen) t.arcs.forEach(a => { a.visible = false; });
+    const col = t.frozen ? 0xe9c6ff : 0xff7a3c;
+    t.eyeM.color.setHex(col); t.ringM.color.setHex(col); t.haloM.color.setHex(t.frozen ? 0xb45cff : 0xff7a3c);
   }
 }
 holdBtn('zap', fireNet, null);
@@ -693,7 +713,7 @@ holdBtn('zap', fireNet, null);
 /* ---------- Kamera ---------- */
 const camT = new THREE.Vector3(P.x, 1.4, P.z), camP = new THREE.Vector3();
 function updateCamera(dt) {
-  camT.lerp(new THREE.Vector3(P.x, P.y + 1.4, P.z), damp(10, dt));
+  camT.lerp(_camTarget.set(P.x, P.y + 1.4, P.z), damp(10, dt));
   const cp = Math.cos(pitch), d = dist + (P.gliding ? 1.5 : 0);
   camP.set(camT.x + Math.sin(yaw) * cp * d, Math.max(.5, camT.y + Math.sin(pitch) * d), camT.z + Math.cos(yaw) * cp * d);
   camera.position.copy(camP);
