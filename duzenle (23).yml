@@ -1,0 +1,70 @@
+name: Duzenle
+
+# Repo köküne yüklenen dosyaları otomatik olarak klasörlere ayırır.
+# Çalışma zamanı: main/master'a her push + Actions sekmesinden elle ("Run workflow").
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: duzenle
+  cancel-in-progress: false
+
+jobs:
+  duzenle:
+    # Botun kendi commit'i tekrar tetiklemesin
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Depoyu al
+        uses: actions/checkout@v4
+
+      - name: Dosyaları klasörlere ayır
+        run: |
+          set -e
+          # Kökte KALACAK dosyalar (Vercel/GitHub bunları kökte bekler)
+          KEEP="index.html README.md LICENSE LICENSE.md LICENSE.txt vercel.json package.json package-lock.json manifest.json sw.js robots.txt sitemap.xml CNAME"
+          moved=0
+          for f in *; do
+            [ -f "$f" ] || continue
+            keep=0
+            for k in $KEEP; do
+              if [ "$f" = "$k" ]; then keep=1; fi
+            done
+            [ "$keep" = "1" ] && continue
+
+            ext="$(echo "${f##*.}" | tr '[:upper:]' '[:lower:]')"
+            case "$ext" in
+              png|jpg|jpeg|webp|gif|svg|ico|avif) dir="assets" ;;
+              glb|gltf|bin|obj|fbx|mtl)           dir="assets/models" ;;
+              mp3|ogg|wav|m4a|aac)                dir="assets/audio" ;;
+              woff|woff2|ttf|otf)                 dir="assets/fonts" ;;
+              md|txt|pdf)                         dir="docs" ;;
+              zip|rar|7z)                         dir="arsiv" ;;
+              *)                                  continue ;;
+            esac
+
+            mkdir -p "$dir"
+            mv -f -- "$f" "$dir/$f"
+            echo "Taşındı: $f -> $dir/"
+            moved=$((moved + 1))
+          done
+          echo "Toplam taşınan dosya: $moved"
+
+      - name: Değişiklikleri kaydet
+        run: |
+          # İstersen kendi Git kimliğinle değiştirebilirsin
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Düzenlenecek dosya yok."
+          else
+            git commit -m "chore: dosyaları klasörlere ayır [skip ci]"
+            git push
+          fi
