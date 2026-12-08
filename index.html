@@ -70,7 +70,7 @@ h1{margin:0;font-size:clamp(36px,9vw,72px);letter-spacing:6px;color:#e9d5ff;text
 <div id="scanpanel"><div class="sp-bar"></div>
   <div class="sp-h" id="sp-h">TARAMA</div>
   <div id="sp-rows">
-    <div class="sp-r"><span>HEDEF:</span><b>VOLT DRONU</b></div>
+    <div class="sp-r"><span>HEDEF:</span><b>İNSAN (NPC)</b></div>
     <div class="sp-r"><span>DURUM:</span><b id="sp-state" class="st-a">AKTİF</b></div>
     <div class="sp-r"><span>MESAFE:</span><b id="sp-dist">0 m</b></div>
     <div class="sp-r"><span>TEHDİT SEVİYESİ:</span><b class="thr">ORTA</b></div>
@@ -81,7 +81,7 @@ h1{margin:0;font-size:clamp(36px,9vw,72px);letter-spacing:6px;color:#e9d5ff;text
 <div id="rot">Daha iyi deneyim için telefonu yatay çevir ↻</div>
 <div id="overlay">
   <h1>VOLT PANDA</h1>
-  <p>VOLT CITY • YAĞMURLU GECE</p>
+  <p>VOLT CITY • GÜNDÜZ</p>
   <button id="play">OYNA</button>
   <p id="msg"></p>
   <small>Sol joystick: hareket (sonuna kadar itersen koşar) • Sağ düğmeler: zıpla / süzül / koş / ⚡AĞ (elektrik ağı fırlat) / TARA (holografik tarama) • Ekranı sürükle: kamera<br>Masaüstü: WASD + Space (zıpla) + Shift (koş) + E (süzül) + F (elektrik ağı) + Q (tarama) + fare sürükle</small>
@@ -118,19 +118,19 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.outputEncoding = THREE.sRGBEncoding;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.1;
+renderer.toneMappingExposure = 1.0;
 $('c').addEventListener('webglcontextlost', e => { e.preventDefault(); fail('Grafik bağlamı kaybedildi. Sayfayı yenile.'); });
 
 const scene = new THREE.Scene();
-const FOG = 0x1b0f33;
-scene.fog = new THREE.FogExp2(FOG, 0.007);
+const FOG = 0xcfe3f5;
+scene.fog = new THREE.FogExp2(FOG, 0.0045);
 const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.1, 700);
 
 /* Gökyüzü + ay */
 const sky = new THREE.Group(); scene.add(sky);
 {
   const c = cv(16, 256), g = c.getContext('2d'), gr = g.createLinearGradient(0, 0, 0, 256);
-  gr.addColorStop(0, '#05020d'); gr.addColorStop(.55, '#1d0f3a'); gr.addColorStop(.85, '#3a1a6b'); gr.addColorStop(1, '#1b0f33');
+  gr.addColorStop(0, '#2b66c9'); gr.addColorStop(.3, '#5ea3e8'); gr.addColorStop(.5, '#d3e8f8'); gr.addColorStop(1, '#d3e8f8');
   g.fillStyle = gr; g.fillRect(0, 0, 16, 256);
   const dome = new THREE.Mesh(new THREE.SphereGeometry(400, 16, 12), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), side: THREE.BackSide, fog: false, depthWrite: false }));
   sky.add(dome);
@@ -142,64 +142,68 @@ function glowTex(inner, outer) {
 }
 const glow = glowTex('rgba(255,255,255,1)', 'rgba(255,255,255,.35)');
 {
-  const moon = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex('rgba(215,225,255,1)', 'rgba(150,140,255,.4)'), fog: false, depthWrite: false }));
-  moon.scale.set(70, 70, 1); moon.position.set(-130, 150, -260); sky.add(moon);
+  const moon = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex('rgba(255,250,225,1)', 'rgba(255,225,150,.45)'), fog: false, depthWrite: false }));
+  moon.scale.set(110, 110, 1); moon.position.set(140, 240, 100); sky.add(moon);
 }
 
 /* Işıklar */
-scene.add(new THREE.HemisphereLight(0x7a5cff, 0x1a0a2a, 0.6));
-const moonLight = new THREE.DirectionalLight(0x9fb4ff, 0.55);
+scene.add(new THREE.HemisphereLight(0xbfd9ff, 0x8a7a6a, 0.9));
+const moonLight = new THREE.DirectionalLight(0xfff1d6, 1.35);
 moonLight.castShadow = true;
 moonLight.shadow.mapSize.set(1024, 1024);
 Object.assign(moonLight.shadow.camera, { left: -16, right: 16, top: 16, bottom: -16, near: 1, far: 70 });
 moonLight.shadow.bias = -0.0005;
 scene.add(moonLight, moonLight.target);
 const pLight = new THREE.PointLight(0xb44cff, 1.8, 24, 1.6); scene.add(pLight);
-const pLight2 = new THREE.PointLight(0xff3ca8, 1.0, 26, 1.6); scene.add(pLight2);
+const pLight2 = new THREE.PointLight(0xff3ca8, 0, 26, 1.6); scene.add(pLight2);
 
 /* ---------- Islak zemin ---------- */
 function makeGround() {
-  const S = 512, K = S / 44;
-  const a = cv(S, S), ga = a.getContext('2d'), r = cv(S, S), gr = r.getContext('2d');
-  ga.fillStyle = '#16121f'; ga.fillRect(0, 0, S, S);
-  gr.fillStyle = '#6a6a6a'; gr.fillRect(0, 0, S, S);
-  for (let i = 0; i < 5000; i++) { const v = 20 + rnd() * 22 | 0; ga.fillStyle = `rgb(${v},${v - 4},${v + 8})`; ga.fillRect(rnd() * S, rnd() * S, 2, 2); }
-  const m = 8 * K, sw = S - 2 * m;
-  ga.fillStyle = '#262034'; ga.fillRect(m, m, sw, sw);
-  ga.strokeStyle = '#3a3050'; ga.lineWidth = 1;
-  for (let i = 0; i <= 14; i++) { const p = m + sw * i / 14; ga.beginPath(); ga.moveTo(p, m); ga.lineTo(p, m + sw); ga.moveTo(m, p); ga.lineTo(m + sw, p); ga.stroke(); }
-  ga.strokeStyle = '#7a4cc4'; ga.lineWidth = 3; ga.strokeRect(m, m, sw, sw);
-  ga.fillStyle = 'rgba(200,170,255,.6)';
-  for (let i = 0; i < 8; i++) { const p = i * S / 8 + 6, l = S / 16; ga.fillRect(p, -2, l, 4); ga.fillRect(p, S - 2, l, 4); ga.fillRect(-2, p, 4, l); ga.fillRect(S - 2, p, 4, l); }
-  for (let i = 0; i < 26; i++) {
-    const x = rnd() * S, y = rnd() * S, rr = 14 + rnd() * 34;
-    let g1 = ga.createRadialGradient(x, y, 0, x, y, rr); g1.addColorStop(0, 'rgba(70,35,130,.8)'); g1.addColorStop(1, 'rgba(70,35,130,0)');
-    ga.fillStyle = g1; ga.fillRect(x - rr, y - rr, rr * 2, rr * 2);
-    let g2 = gr.createRadialGradient(x, y, 0, x, y, rr); g2.addColorStop(0, 'rgba(0,0,0,1)'); g2.addColorStop(.7, 'rgba(0,0,0,.85)'); g2.addColorStop(1, 'rgba(0,0,0,0)');
-    gr.fillStyle = g2; gr.fillRect(x - rr, y - rr, rr * 2, rr * 2);
+  const S = 512, K = S / 44, X = v => (v + 22) * K;
+  const a = cv(S, S), g = a.getContext('2d');
+  g.fillStyle = '#4a4d55'; g.fillRect(0, 0, S, S); // asfalt
+  for (let i = 0; i < 6000; i++) { const v = 62 + rnd() * 26 | 0; g.fillStyle = `rgb(${v},${v},${v + 4})`; g.fillRect(rnd() * S, rnd() * S, 2, 2); }
+  for (let i = 0; i < 12; i++) { const x = rnd() * S, y = rnd() * S, r = 8 + rnd() * 18, gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, 'rgba(20,20,25,.22)'); gr.addColorStop(1, 'rgba(20,20,25,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); } // yağ lekeleri
+  g.fillStyle = '#b9b4a8'; g.fillRect(X(-17), X(-17), 34 * K, 34 * K);   // kaldırım halkası
+  g.fillStyle = '#a8a398'; g.fillRect(X(-14), X(-14), 28 * K, 28 * K);   // blok tabanı / meydan
+  g.strokeStyle = 'rgba(90,86,80,.5)'; g.lineWidth = 1;
+  for (let v = -17; v <= 17; v += 1.5) { g.beginPath(); g.moveTo(X(v), X(-17)); g.lineTo(X(v), X(17)); g.moveTo(X(-17), X(v)); g.lineTo(X(17), X(v)); g.stroke(); }
+  g.strokeStyle = '#dcd8ce'; g.lineWidth = 3; g.strokeRect(X(-17), X(-17), 34 * K, 34 * K); // bordür
+  g.fillStyle = '#e8e2c0'; // orta şerit
+  for (let i = 0; i < 8; i++) { const p = i * S / 8 + 6, l = S / 16; g.fillRect(p, -2, l, 4); g.fillRect(p, S - 2, l, 4); g.fillRect(-2, p, 4, l); g.fillRect(S - 2, p, 4, l); }
+  g.fillStyle = 'rgba(238,238,238,.92)'; // yaya geçitleri (blok ortasında)
+  for (let i = 0; i < 5; i++) for (const s of [1, -1]) {
+    const o = 17 + i, w = .55 * K, e = s > 0 ? X(o) : X(-o) - w;
+    g.fillRect(e, X(-1.5), w, 3 * K); g.fillRect(X(-1.5), e, 3 * K, w);
   }
   const maxA = Math.min(4, renderer.capabilities.getMaxAnisotropy());
-  const mk = (c, srgb) => { const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(9, 9); t.anisotropy = maxA; if (srgb) t.encoding = THREE.sRGBEncoding; return t; };
-  return new THREE.MeshStandardMaterial({ map: mk(a, true), roughnessMap: mk(r, false), roughness: 1, metalness: 0.3 });
+  const t = new THREE.CanvasTexture(a); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(9, 9); t.anisotropy = maxA; t.encoding = THREE.sRGBEncoding;
+  return new THREE.MeshStandardMaterial({ map: t, roughness: .95, metalness: 0 });
 }
 const ground = new THREE.Mesh(new THREE.PlaneGeometry(396, 396), makeGround());
 ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
 
 /* ---------- Şehir ---------- */
 const cols = []; // çarpışma kutuları {x0,x1,z0,z1,h}
-const winTex = (() => {
-  const c = cv(128, 128), g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, 128, 128);
+const winTex = (() => { // gündüz cephe: pencere, pervaz, cam yansıması
+  const c = cv(128, 128), g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, 128, 128);
   for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
-    if (x === 0 && y === 7) continue;
-    if (rnd() < .45) { const t = rnd(); g.fillStyle = t < .5 ? '#ffd27a' : t < .8 ? '#b46bff' : '#5de1ff'; g.globalAlpha = .5 + rnd() * .5; g.fillRect(x * 16 + 3, y * 16 + 3, 10, 10); }
+    const gx = x * 16 + 3, gy = y * 16 + 3, gr = g.createLinearGradient(0, gy, 0, gy + 11);
+    gr.addColorStop(0, '#9dbbd6'); gr.addColorStop(1, '#4d6a86');
+    g.fillStyle = '#d9d2c4'; g.fillRect(gx - 1, gy - 1, 12, 13);
+    g.fillStyle = gr; g.fillRect(gx, gy, 10, 11);
+    g.fillStyle = 'rgba(255,255,255,.35)'; g.fillRect(gx, gy, 10, 2);
+    if (rnd() < .25) { g.fillStyle = 'rgba(230,120,90,.7)'; g.fillRect(gx, gy + 7, 10, 4); }
   }
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; return t;
+  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; t.encoding = THREE.sRGBEncoding; return t;
 })();
-const bMat = new THREE.MeshStandardMaterial({ color: 0x0f0c1a, roughness: .6, metalness: .2, emissive: 0xffffff, emissiveMap: winTex, emissiveIntensity: .8 });
-const stoneMat = new THREE.MeshStandardMaterial({ color: 0x2d2347, roughness: .8, emissive: 0x1a0f33 });
-const warmMat = new THREE.MeshBasicMaterial({ color: 0xffc66e });
+const bMats = [0xe8dcc4, 0xd9c3a0, 0xc9a287, 0xb5b0a6, 0xe3d3b2, 0xcfa58b].map(c => new THREE.MeshStandardMaterial({ color: c, map: winTex, roughness: .85, metalness: 0 }));
+const stoneMat = new THREE.MeshStandardMaterial({ color: 0xe0d6c4, roughness: .9 });
+const domeMat = new THREE.MeshStandardMaterial({ color: 0x8fa0a8, roughness: .6, metalness: .2 });
+const warmMat = new THREE.MeshBasicMaterial({ color: 0x35506b });
 const signs = []; // neon tabelalar
-const SIGN_COLORS = [0xb44cff, 0xff3ca8, 0x5de1ff, 0x8a5bff, 0xff6ad5];
+const SIGN_COLORS = [0xc0392b, 0x2e86c1, 0x229954, 0xd68910, 0x884ea0]; // gündüz tenteleri / dükkan tabelaları
 
 function addBuilding(cx, cz, w, d, h, noCol) {
   const g = new THREE.BoxGeometry(w, h, d), uv = g.attributes.uv;
@@ -208,10 +212,10 @@ function addBuilding(cx, cz, w, d, h, noCol) {
     const i = f * 4 + k;
     if (f === 2 || f === 3) uv.setXY(i, 0, 0); else uv.setXY(i, uv.getX(i) * dims[f][0] / 12, uv.getY(i) * dims[f][1] / 12);
   }
-  const m = new THREE.Mesh(g, bMat); m.position.set(cx, h / 2, cz); scene.add(m);
+  const m = new THREE.Mesh(g, bMats[rnd() * bMats.length | 0]); m.position.set(cx, h / 2, cz); scene.add(m);
   if (!noCol) cols.push({ x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2, h });
   if (rnd() < .6) {
-    const face = rnd() * 4 | 0, sw = 3.5 + rnd() * 4, sh = .8 + rnd(), y = h > 12 ? 5 + rnd() * (h - 9) : 4, c = SIGN_COLORS[rnd() * 5 | 0];
+    const face = rnd() * 4 | 0, sw = 3.5 + rnd() * 4, sh = .8 + rnd(), y = 3.3, c = SIGN_COLORS[rnd() * 5 | 0];
     const s = { c };
     if (face < 2) { const o = (rnd() - .5) * Math.max(0, w - sw - 1); s.p = [cx + o, y, cz + (face ? 1 : -1) * (d / 2 + .15)]; s.s = [sw, sh, .3]; }
     else { const o = (rnd() - .5) * Math.max(0, d - sw - 1); s.p = [cx + (face === 2 ? 1 : -1) * (w / 2 + .15), y, cz + o]; s.s = [.3, sh, sw]; }
@@ -223,16 +227,16 @@ function makeMinaret(x, z, hh) {
   const grp = new THREE.Group(); grp.position.set(x, 0, z);
   const sh = new THREE.Mesh(new THREE.CylinderGeometry(.8, 1.1, hh, 12), stoneMat); sh.position.y = hh / 2;
   const ring = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.5, .5, 12), stoneMat); ring.position.y = hh * .78;
-  const tip = new THREE.Mesh(new THREE.ConeGeometry(1.1, 4.5, 12), stoneMat); tip.position.y = hh + 2.2;
-  const lite = new THREE.Mesh(new THREE.TorusGeometry(1.5, .08, 6, 16), new THREE.MeshBasicMaterial({ color: 0xc77dff })); lite.rotation.x = Math.PI / 2; lite.position.y = hh * .78 + .3;
+  const tip = new THREE.Mesh(new THREE.ConeGeometry(1.1, 4.5, 12), domeMat); tip.position.y = hh + 2.2;
+  const lite = new THREE.Mesh(new THREE.TorusGeometry(1.5, .08, 6, 16), new THREE.MeshBasicMaterial({ color: 0xcdb26a })); lite.rotation.x = Math.PI / 2; lite.position.y = hh * .78 + .3;
   grp.add(sh, ring, tip, lite); return grp;
 }
 function makeMosque(x, z, s, collide) {
   const g = new THREE.Group(); g.position.set(x, 0, z); g.scale.setScalar(s);
   const base = new THREE.Mesh(new THREE.BoxGeometry(16, 8, 16), stoneMat); base.position.y = 4; g.add(base);
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(7, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), stoneMat); dome.position.y = 8; g.add(dome);
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(7, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), domeMat); dome.position.y = 8; g.add(dome);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    const sd = new THREE.Mesh(new THREE.SphereGeometry(3, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), stoneMat); sd.position.set(sx * 6, 8, sz * 6); g.add(sd);
+    const sd = new THREE.Mesh(new THREE.SphereGeometry(3, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2), domeMat); sd.position.set(sx * 6, 8, sz * 6); g.add(sd);
     g.add(makeMinaret(sx * 10.5, sz * 10.5, 26));
   }
   for (let i = -2; i <= 2; i++) { const w = new THREE.Mesh(new THREE.BoxGeometry(1.2, 2.6, .2), warmMat); w.position.set(i * 2.8, 3.5, 8.1); g.add(w); }
@@ -246,8 +250,8 @@ function makeGalata(x, z) {
   const g = new THREE.Group(); g.position.set(x, 0, z);
   const t = new THREE.Mesh(new THREE.CylinderGeometry(4, 4.4, 30, 16), stoneMat); t.position.y = 15;
   const r = new THREE.Mesh(new THREE.CylinderGeometry(5.3, 5.3, 3, 16), stoneMat); r.position.y = 31;
-  const c = new THREE.Mesh(new THREE.ConeGeometry(5.5, 9, 16), stoneMat); c.position.y = 37;
-  const l = new THREE.Mesh(new THREE.TorusGeometry(5.3, .12, 6, 24), new THREE.MeshBasicMaterial({ color: 0xff6ad5 })); l.rotation.x = Math.PI / 2; l.position.y = 29.5;
+  const c = new THREE.Mesh(new THREE.ConeGeometry(5.5, 9, 16), domeMat); c.position.y = 37;
+  const l = new THREE.Mesh(new THREE.TorusGeometry(5.3, .12, 6, 24), new THREE.MeshBasicMaterial({ color: 0xcdb26a })); l.rotation.x = Math.PI / 2; l.position.y = 29.5;
   g.add(t, r, c, l);
   for (let i = 0; i < 6; i++) { const w = new THREE.Mesh(new THREE.BoxGeometry(.7, 1.6, .2), warmMat); const a = i / 6 * Math.PI * 2; w.position.set(Math.sin(a) * 5.35, 31, Math.cos(a) * 5.35); w.rotation.y = a; g.add(w); }
   scene.add(g); cols.push({ x0: x - 4.3, x1: x + 4.3, z0: z - 4.3, z1: z + 4.3, h: 30 });
@@ -256,7 +260,7 @@ function makeGalata(x, z) {
 const lamps = [];
 for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) {
   const bx = i * 44, bz = j * 44;
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) lamps.push(bx + sx * 15, bz + sz * 15);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) lamps.push(bx + sx * 16.5, bz + sz * 16.5);
   if (!i && !j) continue;
   if (i === 2 && !j) { makeMosque(bx, bz, 1, true); continue; }
   if (!i && j === -2) { makeGalata(bx, bz); continue; }
@@ -280,7 +284,7 @@ const signMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), signMat
   const m = new THREE.Matrix4(), col = new THREE.Color();
   signs.forEach((s, i) => { m.compose(new THREE.Vector3(...s.p), new THREE.Quaternion(), new THREE.Vector3(...s.s)); signMesh.setMatrixAt(i, m); signMesh.setColorAt(i, col.setHex(s.c)); });
   signMesh.instanceMatrix.needsUpdate = true; if (signMesh.instanceColor) signMesh.instanceColor.needsUpdate = true;
-  scene.add(signMesh);
+  signMesh.frustumCulled = false; scene.add(signMesh);
 }
 /* Sokak lambaları: direkler (instanced) + parlama (points) */
 {
@@ -291,16 +295,16 @@ const signMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), signMat
     m.makeTranslation(x, 3, z); poles.setMatrixAt(i, m);
     pos.set([x, 6.2, z], i * 3); c.setHex(i % 3 ? 0xffb86b : 0xc77dff); cs.set([c.r, c.g, c.b], i * 3);
   }
-  scene.add(poles);
+  poles.frustumCulled = false; scene.add(poles);
   const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('color', new THREE.BufferAttribute(cs, 3));
   const pts = new THREE.Points(geo, new THREE.PointsMaterial({ size: 6, map: glow, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-  pts.frustumCulled = false; scene.add(pts);
+  /* gündüz: lamba parlaması yok */
 }
 /* Meydan: neon halka + zıplama platformları */
 {
-  const ring = new THREE.Mesh(new THREE.RingGeometry(3, 3.35, 48), new THREE.MeshBasicMaterial({ color: 0xc77dff, side: THREE.DoubleSide }));
+  const ring = new THREE.Mesh(new THREE.RingGeometry(3, 3.35, 48), new THREE.MeshBasicMaterial({ color: 0xd8d0bd, side: THREE.DoubleSide }));
   ring.rotation.x = -Math.PI / 2; ring.position.set(0, .03, 0); scene.add(ring);
-  const pm = new THREE.MeshStandardMaterial({ color: 0x1b1530, roughness: .5, metalness: .3 });
+  const pm = new THREE.MeshStandardMaterial({ color: 0x9a968f, roughness: .9, metalness: 0 });
   [[8, -5, 1.2], [13, -7, 2.4], [18, -9, 3.6], [23, -11, 4.8]].forEach(([x, z, h]) => {
     const g = new THREE.BoxGeometry(4.5, h, 4.5), m = new THREE.Mesh(g, pm); m.position.set(x, h / 2, z); m.castShadow = m.receiveShadow = true; scene.add(m);
     const e = new THREE.LineSegments(new THREE.EdgesGeometry(g), new THREE.LineBasicMaterial({ color: 0xd8a2ff })); e.position.copy(m.position); scene.add(e);
@@ -308,12 +312,48 @@ const signMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), signMat
   });
 }
 
+/* ---------- Gündüz detayları: ağaçlar ve park halindeki arabalar (instanced: toplam 6 draw call) ---------- */
+{
+  const free = (x, z, r) => !cols.some(c => x > c.x0 - r && x < c.x1 + r && z > c.z0 - r && z < c.z1 + r);
+  const trees = [], cars = [], o = new THREE.Object3D(), col = new THREE.Color();
+  for (let i = -3; i <= 3; i++) for (let j = -3; j <= 3; j++) {
+    const bx = i * 44, bz = j * 44;
+    for (const s of [-1, 1]) for (const k of [-7, 7]) {
+      if (rnd() < .8 && free(bx + s * 16.8, bz + k, .6)) trees.push([bx + s * 16.8, bz + k]);
+      if (rnd() < .8 && free(bx + k, bz + s * 16.8, .6)) trees.push([bx + k, bz + s * 16.8]);
+      if (rnd() < .5 && free(bx + s * 19.4, bz + k * 1.3, 2.4)) cars.push([bx + s * 19.4, bz + k * 1.3, 0]);
+      if (rnd() < .5 && free(bx + k * 1.3, bz + s * 19.4, 2.4)) cars.push([bx + k * 1.3, bz + s * 19.4, 1]);
+    }
+  }
+  const tm = new THREE.InstancedMesh(new THREE.CylinderGeometry(.16, .22, 2.6, 6), new THREE.MeshStandardMaterial({ color: 0x5b4636, roughness: 1 }), trees.length);
+  const cm = new THREE.InstancedMesh(new THREE.SphereGeometry(1.7, 8, 6), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .9 }), trees.length);
+  const greens = [0x3f7d3a, 0x4c8f3f, 0x2f6b34, 0x5a9a45];
+  trees.forEach(([x, z], i) => {
+    o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1); o.position.set(x, 1.3, z); o.updateMatrix(); tm.setMatrixAt(i, o.matrix);
+    const sc = .85 + rnd() * .4; o.position.set(x, 3.7, z); o.scale.set(sc, sc * 1.15, sc); o.updateMatrix(); cm.setMatrixAt(i, o.matrix); cm.setColorAt(i, col.setHex(greens[rnd() * 4 | 0]));
+    cols.push({ x0: x - .3, x1: x + .3, z0: z - .3, z1: z + .3, h: 2.6 });
+  });
+  const bm = new THREE.InstancedMesh(new THREE.BoxGeometry(1.8, .8, 4.3), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: .35, metalness: .4 }), cars.length);
+  const gm = new THREE.InstancedMesh(new THREE.BoxGeometry(1.6, .55, 2.3), new THREE.MeshStandardMaterial({ color: 0x1f2d3a, roughness: .2, metalness: .6 }), cars.length);
+  const wg = new THREE.CylinderGeometry(.33, .33, .25, 10); wg.rotateZ(Math.PI / 2);
+  const wm = new THREE.InstancedMesh(wg, new THREE.MeshStandardMaterial({ color: 0x15151a, roughness: .9 }), cars.length * 4);
+  const cc = [0xb03a2e, 0x1f618d, 0xd5d8dc, 0x1c2833, 0xf4d03f, 0x7f8c8d, 0x117a65, 0xe67e22];
+  cars.forEach(([x, z, ry], i) => {
+    o.scale.set(1, 1, 1); o.rotation.set(0, ry ? Math.PI / 2 : 0, 0);
+    o.position.set(x, .55, z); o.updateMatrix(); bm.setMatrixAt(i, o.matrix); bm.setColorAt(i, col.setHex(cc[rnd() * 8 | 0]));
+    o.position.set(x, 1.2, z); o.updateMatrix(); gm.setMatrixAt(i, o.matrix);
+    [[.85, 1.35], [-.85, 1.35], [.85, -1.35], [-.85, -1.35]].forEach(([dx, dz], k) => { o.position.set(x + (ry ? dz : dx), .33, z + (ry ? -dx : dz)); o.updateMatrix(); wm.setMatrixAt(i * 4 + k, o.matrix); });
+    const hx = ry ? 2.15 : .9, hz = ry ? .9 : 2.15; cols.push({ x0: x - hx, x1: x + hx, z0: z - hz, z1: z + hz, h: 1.5 });
+  });
+  for (const m of [tm, cm, bm, gm, wm]) { m.frustumCulled = false; m.castShadow = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; scene.add(m); }
+}
+
 /* ---------- Yağmur ---------- */
 const RN = 1400, RB = 30, rainPos = new Float32Array(RN * 6), rainP = new Float32Array(RN * 3);
 for (let i = 0; i < RN; i++) rainP.set([(R() - .5) * RB * 2, R() * 30, (R() - .5) * RB * 2], i * 3);
 const rainGeo = new THREE.BufferGeometry(); rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPos, 3));
 const rain = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: 0x9fb4ff, transparent: true, opacity: .35 }));
-rain.frustumCulled = false; scene.add(rain);
+rain.frustumCulled = false; rain.visible = false; scene.add(rain); // gündüz: yağmur yok
 function updateRain(dt, px, pz) {
   for (let i = 0; i < RN; i++) {
     let x = rainP[i * 3], y = rainP[i * 3 + 1] - 32 * dt, z = rainP[i * 3 + 2];
@@ -564,7 +604,7 @@ function updatePlayer(dt) {
   player.position.set(P.x, P.y, P.z); player.rotation.y = P.face;
   animatePanda(dt, { speed: P.speed, grounded: P.grounded, gliding: P.gliding, vy: P.vy, squash: P.squash, atk: atk.active ? atk.t / atk.dur : -1 }); P.squash = P.squash;
   arcT -= dt; if (arcT <= 0) { arcT = .06; panda.arcs.forEach(rearc); }
-  const fl = .7 + R() * .6; pLight.intensity = 1.8 * fl;
+  const fl = .7 + R() * .6; pLight.intensity = .5 * fl;
   pLight.position.set(P.x, P.y + 3.2, P.z); pLight2.position.set(P.x + 4, P.y + 4, P.z - 3);
   document.getElementById('efill').style.width = P.energy + '%';
 }
@@ -610,25 +650,47 @@ function newArc(parent, len, color) {
 
 /* Hedefler: devriye gezen / havada duran Volt Dron'ları */
 const targets = [];
+/* İnsan NPC'ler: prosedürel, paylaşılan geometri ve malzeme önbelleği (mobil için hafif) */
+const skinC = [0xf1c9a5, 0xdcae88, 0xc08a63, 0x8d5a3b, 0xffdfc4], shirtC = [0xc0392b, 0x2e86c1, 0x27ae60, 0xf4d03f, 0xecf0f1, 0x8e44ad, 0xe67e22, 0x1abc9c, 0x34495e];
+const pantC = [0x2c3e50, 0x3b3b4f, 0x6b5b45, 0x1f2a38, 0x7f8c8d], hairC = [0x1b1209, 0x3d2a1a, 0x6b4a2b, 0xb8860b, 0x222222];
+const hmCache = new Map(), hmat = c => { let m = hmCache.get(c); if (!m) { m = new THREE.MeshStandardMaterial({ color: c, roughness: .85 }); hmCache.set(c, m); } return m; };
+const hGeo = { torso: new THREE.CylinderGeometry(.2, .17, .62, 10), head: new THREE.SphereGeometry(.13, 12, 10), hair: new THREE.SphereGeometry(.14, 10, 8, 0, Math.PI * 2, 0, Math.PI * .6),
+  leg: new THREE.CylinderGeometry(.085, .07, .82, 8), arm: new THREE.CylinderGeometry(.055, .045, .62, 8), hand: new THREE.SphereGeometry(.05, 8, 6), shoe: new THREE.BoxGeometry(.11, .07, .22) };
+function makeHuman() {
+  const pick = a => a[rnd() * a.length | 0];
+  const skin = hmat(pick(skinC)), shirt = hmat(pick(shirtC)), pant = hmat(pick(pantC)), hair = hmat(pick(hairC)), shoe = hmat(0x20201f);
+  const h = new THREE.Group(), add = (geo, m, x, y, z, p) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; (p || h).add(o); return o; };
+  add(hGeo.torso, shirt, 0, 1.13, 0); add(hGeo.head, skin, 0, 1.6, 0); add(hGeo.hair, hair, 0, 1.62, -.01).scale.y = 1.05;
+  if (rnd() < .4) add(hGeo.hair, hair, 0, 1.5, -.07).scale.set(1, 1.6, 1); // uzun saç
+  const leg = x => { const p = new THREE.Group(); p.position.set(x, .82, 0); h.add(p); add(hGeo.leg, pant, 0, -.41, 0, p); add(hGeo.shoe, shoe, 0, -.8, .05, p); return p; };
+  const arm = x => { const p = new THREE.Group(); p.position.set(x, 1.4, 0); h.add(p); add(hGeo.arm, shirt, 0, -.3, 0, p); add(hGeo.hand, skin, 0, -.64, 0, p); return p; };
+  h.scale.setScalar(.92 + rnd() * .16);
+  return { h, legL: leg(-.1), legR: leg(.1), armL: arm(-.27), armR: arm(.27) };
+}
 function makeTarget(cfg) {
-  const g = new THREE.Group();
-  const metal = new THREE.MeshStandardMaterial({ color: 0x23202e, roughness: .4, metalness: .7, emissive: 0x150f22 });
-  const body = new THREE.Mesh(new THREE.SphereGeometry(.55, 16, 12), metal); body.scale.set(1, .8, 1); body.castShadow = true;
-  const eyeM = new THREE.MeshBasicMaterial({ color: 0xff7a3c }), ringM = new THREE.MeshBasicMaterial({ color: 0xff7a3c });
-  const eye = new THREE.Mesh(new THREE.SphereGeometry(.2, 12, 8), eyeM); eye.position.set(0, .05, .45);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(.8, .05, 6, 28), ringM); ring.rotation.x = Math.PI / 2;
-  const cage = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.IcosahedronGeometry(1.15, 1)), new THREE.LineBasicMaterial({ color: 0xe0b0ff, transparent: true, opacity: .9, blending: THREE.AdditiveBlending, depthWrite: false })); cage.visible = false;
-  const haloM = new THREE.SpriteMaterial({ map: glow, color: 0xff7a3c, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: .7 });
+  const g = new THREE.Group(), hu = makeHuman(); hu.h.position.y = -.9; g.add(hu.h); // grup merkezi göğüs hizası (ağ/tarama için)
+  const cgeo = new THREE.IcosahedronGeometry(1.15, 1); cgeo.scale(.85, 1.1, .85);
+  const cage = new THREE.LineSegments(new THREE.EdgesGeometry(cgeo), new THREE.LineBasicMaterial({ color: 0xe0b0ff, transparent: true, opacity: .9, blending: THREE.AdditiveBlending, depthWrite: false })); cage.visible = false;
+  const haloM = new THREE.SpriteMaterial({ map: glow, color: 0xb45cff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0 });
   const halo = new THREE.Sprite(haloM); halo.scale.set(2, 2, 1);
-  g.add(body, eye, ring, cage, halo);
+  g.add(cage, halo);
   const arcs = []; for (let i = 0; i < 4; i++) arcs.push(newArc(g, .8, i % 2 ? 0xb45cff : 0xf0d4ff));
-  const t = { g, pos: g.position, cfg, baseY: cfg.y, u: 0, dir: 1, frozen: false, freezeEnd: 0, arcT: 0, ph: R() * 6.28, eyeM, ringM, haloM, halo, ring, cage, arcs, look: false, freeze() { this.frozen = true; this.freezeEnd = performance.now() + FREEZE * 1000; this.cage.scale.setScalar(1.6); } };
-  if (cfg.axis) { t.u = cfg.lo + R() * (cfg.hi - cfg.lo); t.dir = R() < .5 ? 1 : -1; if (cfg.axis === 'x') g.position.set(t.u, cfg.y, cfg.c); else g.position.set(cfg.c, cfg.y, t.u); }
-  else g.position.set(cfg.x, cfg.y, cfg.z);
+  const t = { g, pos: g.position, cfg, baseY: .9, u: 0, dir: 1, frozen: false, freezeEnd: 0, arcT: 0, ph: R() * 6.28, wp: R() * 6.28, eyeM: new THREE.MeshBasicMaterial(), ringM: new THREE.MeshBasicMaterial(), haloM, halo, ring: new THREE.Object3D(), cage, arcs, look: false,
+    freeze() { this.frozen = true; this.freezeEnd = performance.now() + FREEZE * 1000; this.cage.scale.setScalar(1.6); },
+    anim(dt, moving) {
+      this.wp += dt * (cfg.speed || 1) * 5.5;
+      const sw = moving ? Math.sin(this.wp) * .55 : 0, k = damp(12, dt);
+      hu.legL.rotation.x = lerp(hu.legL.rotation.x, sw, k); hu.legR.rotation.x = lerp(hu.legR.rotation.x, -sw, k);
+      hu.armL.rotation.x = lerp(hu.armL.rotation.x, -sw * .8, k); hu.armR.rotation.x = lerp(hu.armR.rotation.x, sw * .8, k);
+    } };
+  if (cfg.axis) { t.u = cfg.lo + R() * (cfg.hi - cfg.lo); t.dir = R() < .5 ? 1 : -1; if (cfg.axis === 'x') g.position.set(t.u, .9, cfg.c); else g.position.set(cfg.c, .9, t.u); }
+  else g.position.set(cfg.x, .9, cfg.z);
   scene.add(g); targets.push(t);
 }
-[{ axis: 'x', c: 22, lo: -45, hi: 45, speed: 3.2, y: 2 }, { axis: 'x', c: -22, lo: -45, hi: 45, speed: 2.6, y: 1.8 }, { axis: 'z', c: -22, lo: -45, hi: 45, speed: 3, y: 2.2 },
- { x: -6, y: 1.8, z: -4 }, { x: 3, y: 2.2, z: -9 }].forEach(makeTarget);
+/* Kaldırım hatlarında yürüyenler (x/z = ±15.5, ±28.5) + meydanda duranlar */
+[{ axis: 'z', c: -15.5, lo: -40, hi: 40, speed: 1.5 }, { axis: 'z', c: 28.5, lo: -40, hi: 40, speed: 1.3 }, { axis: 'z', c: -28.5, lo: -40, hi: 40, speed: 1.7 },
+ { axis: 'x', c: 15.5, lo: -40, hi: 40, speed: 1.4 }, { axis: 'x', c: -15.5, lo: -40, hi: 40, speed: 1.6 }, { axis: 'x', c: 28.5, lo: -40, hi: 40, speed: 1.2 },
+ { x: -6, z: -4 }, { x: 3, z: -9 }, { x: -9, z: 5 }, { x: 7, z: 6 }].forEach(makeTarget);
 
 const _tv = new THREE.Vector3(), _camTarget = new THREE.Vector3(), _arcV = new THREE.Vector3(), _zAxis = new THREE.Vector3(0, 0, 1);
 const netState = { pos: new THREE.Vector3(), dir: new THREE.Vector3(), life: 0, target: null }; // tek ağ nesnesi yeniden kullanılır (yeni nesne üretilmez)
@@ -725,7 +787,7 @@ function setLook(t, on) { // yalnızca durum değişince çağrılır
   t.look = on; t.cage.visible = on;
   const col = on ? 0xe9c6ff : 0xff7a3c;
   t.eyeM.color.setHex(col); t.ringM.color.setHex(col); t.haloM.color.setHex(on ? 0xb45cff : 0xff7a3c);
-  t.halo.scale.setScalar(on ? 3.4 : 2);
+  t.halo.scale.setScalar(on ? 3.4 : 2); t.haloM.opacity = on ? .7 : 0;
   if (!on) t.arcs.forEach(a => { a.visible = false; });
 }
 /* Donma: gerçek zamana (performance.now) bağlı, tam FREEZE (3.5) sn sürer; yeni isabet süreyi baştan başlatır. */
@@ -738,14 +800,14 @@ function updateTargets(dt) {
     if (t.look !== t.frozen) setLook(t, t.frozen);
     if (t.frozen) {
       t.g.rotation.z = Math.sin(t.ph * 40) * .06;
-      t.pos.y = lerp(t.pos.y, t.baseY - .35, damp(6, dt));
+      t.pos.y = t.baseY; t.anim(dt, false);
       t.cage.rotation.y += dt * 2;
       t.cage.scale.setScalar(lerp(t.cage.scale.x, 1, damp(14, dt)));
       t.cage.material.opacity = .65 + .3 * Math.sin(t.ph * 18);
       t.arcT -= dt; if (t.arcT <= 0) { t.arcT = .05; t.arcs.forEach(rearc); }
     } else {
       t.g.rotation.z = lerp(t.g.rotation.z, 0, damp(10, dt));
-      t.pos.y = lerp(t.pos.y, t.baseY + Math.sin(t.ph * 2) * .15, damp(6, dt));
+      t.pos.y = t.baseY;
       t.ring.rotation.x = Math.PI / 2 + Math.sin(t.ph * 3) * .25;
       if (c.axis) {
         t.u += t.dir * c.speed * dt;
@@ -754,6 +816,7 @@ function updateTargets(dt) {
         const ty = c.axis === 'x' ? (t.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (t.dir > 0 ? 0 : Math.PI);
         t.g.rotation.y = angLerp(t.g.rotation.y, ty, damp(8, dt));
       } else t.g.rotation.y = angLerp(t.g.rotation.y, Math.atan2(P.x - t.pos.x, P.z - t.pos.z), damp(3, dt));
+      t.anim(dt, !!c.axis);
     }
   }
 }
@@ -835,7 +898,7 @@ function updatePanel(now) {
   let mode = 'off', title = '', msg = '';
   if (best) { mode = 'found'; title = 'HEDEF ALGILANDI' + (n > 1 ? ' ×' + n : ''); }
   else if (scan.active) { mode = 'busy'; title = 'TARAMA SÜRÜYOR'; msg = 'Çevre analiz ediliyor…'; }
-  else if (now < scan.noneUntil) { mode = 'none'; title = 'HEDEF ALGILANMADI'; msg = 'Menzilde Volt Dronu yok'; }
+  else if (now < scan.noneUntil) { mode = 'none'; title = 'HEDEF ALGILANMADI'; msg = 'Menzilde kimse yok'; }
   if (mode !== pnlMode) { pnlMode = mode; pnl.classList.toggle('show', mode !== 'off'); pnl.classList.toggle('none', mode === 'busy' || mode === 'none'); }
   if (mode === 'off') return;
   if (title !== pnlTitle) { pnlTitle = title; pnlH.textContent = title; }
@@ -904,7 +967,7 @@ function updateCamera(dt) {
   const fov = lerp(camera.fov, (P.gliding || P.speed > 8) ? 70 : 62, damp(4, dt));
   if (Math.abs(fov - camera.fov) > .01) { camera.fov = fov; camera.updateProjectionMatrix(); }
   sky.position.copy(camera.position);
-  moonLight.position.set(P.x + 8, 24, P.z + 6); moonLight.target.position.set(P.x, P.y, P.z); moonLight.target.updateMatrixWorld();
+  moonLight.position.set(P.x + 14, 28, P.z + 10); moonLight.target.position.set(P.x, P.y, P.z); moonLight.target.updateMatrixWorld();
 }
 
 /* ---------- Başlat / döngü ---------- */
@@ -921,8 +984,7 @@ function loop() {
   const dt = Math.min(clock.getDelta(), .05); t += dt;
   if (started) updatePlayer(dt); else { yaw += dt * .15; updatePlayer(dt); }
   guard(updateAttack, dt); guard(updateTargets, dt); guard(updateScan, dt);
-  updateCamera(dt); updateRain(dt, P.x, P.z); updateSparks(dt);
-  signMat.color.setScalar(.85 + .15 * Math.sin(t * 7) * Math.sin(t * 2.3));
+  updateCamera(dt); updateSparks(dt);
   renderer.render(scene, camera);
   /* Otomatik performans ayarı */
   acc += dt; frames++;
