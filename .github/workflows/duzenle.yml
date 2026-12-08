@@ -25,10 +25,33 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Dosyaları klasörlere ayır
+        shell: bash
         run: |
           set -e
           # Kökte KALACAK dosyalar (Vercel/GitHub bunları kökte bekler)
           KEEP="index.html README.md LICENSE LICENSE.md LICENSE.txt vercel.json package.json package-lock.json manifest.json sw.js robots.txt sitemap.xml CNAME"
+
+          # "banner (3).svg" gibi numaralı adları "banner.svg" yapar (telefondan indirilen kopyalar için).
+          # base_name: "ad (N).uzanti" -> "ad.uzanti"
+          base_name() {
+            if [[ "$1" =~ ^(.+)\ \([0-9]+\)(\.[^.]+)?$ ]]; then
+              echo "${BASH_REMATCH[1]}${BASH_REMATCH[2]}"
+            else
+              echo "$1"
+            fi
+          }
+
+          # 1) Kök: numaralı adları düzelt (yeni dosya eskisinin üzerine yazar = güncelleme)
+          for f in *; do
+            [ -f "$f" ] || continue
+            b="$(base_name "$f")"
+            if [ "$b" != "$f" ]; then
+              mv -f -- "$f" "$b"
+              echo "Yeniden adlandırıldı: $f -> $b"
+            fi
+          done
+
+          # 2) Kök: uzantıya göre klasörlere taşı
           moved=0
           for f in *; do
             [ -f "$f" ] || continue
@@ -55,6 +78,20 @@ jobs:
             moved=$((moved + 1))
           done
           echo "Toplam taşınan dosya: $moved"
+
+          # 3) Klasörlerde kalmış numaralı adları düzelt (yalnızca hedef ad boşsa; başka dosyanın üzerine yazmaz)
+          for d in assets assets/models assets/audio assets/fonts docs arsiv; do
+            [ -d "$d" ] || continue
+            for f in "$d"/*; do
+              [ -f "$f" ] || continue
+              n="$(basename "$f")"
+              b="$(base_name "$n")"
+              if [ "$b" != "$n" ] && [ ! -e "$d/$b" ]; then
+                mv -- "$f" "$d/$b"
+                echo "Yeniden adlandırıldı: $d/$n -> $d/$b"
+              fi
+            done
+          done
 
       - name: Değişiklikleri kaydet
         run: |
